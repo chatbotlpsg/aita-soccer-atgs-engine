@@ -1,0 +1,43 @@
+# Model configuration. Values here are HYPERPARAMETERS / ENGINEERING DEFAULTS
+# (regularisation strength, shrinkage pseudo-counts, window lengths), NOT fitted
+# coefficients. All coefficients are estimated from historical data at run time.
+# Hyperparameters must be selected by walk-forward validation before promotion.
+schema_version: 1
+model_version: atgs-2.1.0-dev
+seed: 20261202
+simulation:
+  n_draws: 500000          # default capacity for joint simulation
+  chunk_size: 100000
+  rng: numpy.PCG64
+team_model:
+  target: np_xg            # np_xg | np_goals  (team non-penalty scoring target)
+  l2_attack_defense: 2.0   # ridge penalty on team ratings (partial pooling toward 0)
+  l2_beta: 1.0             # ridge penalty on matchup covariates
+  half_life_days: 365      # exponential time-decay of historical matches; null = no decay
+  min_matches_per_team: 5
+player_share:
+  prior_minutes: 900       # empirical-Bayes pseudo-minutes toward role mean share (estimated if possible)
+  estimate_prior_from_data: true
+  max_share: 0.60
+finishing:
+  prior_shots: 150         # heavy shrinkage of goals-minus-xG residual
+  use_in_model: false      # only enabled for ablation variants until validated
+minutes:
+  lookback_appearances: 10
+  prior_weight: 3.0        # pseudo-appearances toward squad-level start rate
+penalties:
+  team_prior_matches: 20
+  conversion_prior_attempts: 20
+goalkeeper:
+  prior_sot_faced: 100
+form_windows: [3, 5, 10]
+calibration:
+  method: logistic         # logistic | isotonic | none
+  isotonic_min_n: 2000
+  lane_pooling_l2: 5.0
+  eps_logloss: 1.0e-15
+validation:
+  fold_days: 28
+  min_train_days: 180
+  holdout_fraction: 0.2    # untouched final test segment (chronological)
+  bootstrap_reps: 500

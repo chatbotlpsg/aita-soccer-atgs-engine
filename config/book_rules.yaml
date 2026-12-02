@@ -1,0 +1,14 @@
+# Book-specific ATGS settlement rules. NONE are verified yet. A rule must be confirmed
+# from the book's published terms (per jurisdiction, versioned by date) and marked
+# verified: true by the owner before any row can be priced as rule-verified or settled.
+schema_version: 1
+rules: []
+# example structure (NOT a verified rule):
+#  - rules_id: BOOKX-ATGS-2026-12
+#    bookmaker_id: bookx
+#    void_if_no_participation: true
+#    includes_extra_time: false
+#    own_goals_count: false
+#    source_url: https://...
+#    verified_at: 2026-12-02
+#    verified: false

@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aita-atgs"
+version = "2.1.0.dev0"
+description = "AITA Soccer anytime-goalscorer (ATGS) shadow probability engine - proprietary, shadow mode only"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "numpy==2.5.5",
+  "pandas==3.1.2",
+  "scipy==1.18.1",
+  "scikit-learn==1.9.1",
+  "pydantic==2.14.4",
+  "PyYAML==6.0.4",
+  "python-dotenv==1.2.4",
+  "tzdata==2026.6",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0", "ruff==0.17.6"]
+
+[project.scripts]
+aita-atgs = "aita_atgs.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = ["slow: long-running tests (500k simulation capacity)"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501"]

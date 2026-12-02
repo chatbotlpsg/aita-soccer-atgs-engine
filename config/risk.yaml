@@ -1,0 +1,18 @@
+# Deterministic shadow risk policy. ANY mode other than "shadow" is refused.
+# Thresholds are PROPOSED PILOT SETTINGS from the handoff, not validated or
+# owner-approved as permanent. Freeze before testing; changes need new version.
+schema_version: 1
+mode: shadow
+live_exposure_usd: 0
+paper_stake_units: 1.0
+policy_version: pilot-proposed-2026-12-02
+thresholds:
+  min_point_ev_pct: 5.0
+  min_conservative_ev_pct: 0.0
+  decision_quote_max_age_s: 120
+  close_window_min_before_kickoff: [1, 5]
+  close_quote_max_age_s: 300
+  require_confirmed_starter: true
+  require_validated_uncertainty: true   # if uncertainty model unvalidated -> RESEARCH_ONLY
+allowed_products: [ATGS_SINGLE]          # no parlays / same-game products
+gates: [30, 50, 100]

@@ -1,0 +1,20 @@
+# Column mapping from AITA Odds API Agent EXPORT files to the normalized snapshot schema.
+# The export format is UNVERIFIED. The adapter refuses to ingest real exports until the
+# owner fills this mapping from the actual export and sets verified: true.
+schema_version: 1
+verified: false
+format: csv            # csv | jsonl
+columns:
+  provider_event_id: null
+  provider_player_id: null
+  player_name: null
+  bookmaker_id: null
+  market_type: null
+  side: null
+  line: null
+  odds_american: null
+  odds_decimal: null
+  source_updated_at_utc: null
+  fetched_at_utc: null
+  status: null
+  region: null

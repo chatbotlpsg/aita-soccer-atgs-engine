@@ -1,0 +1,27 @@
+# CI: lint, unit tests, deterministic synthetic end-to-end, secret scan. No network data access.
+# NOTE: proposed workflow - owner decides whether to enable Actions on the private repo.
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.9"
+      - name: Install
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m pip install -e . --no-deps
+          python -m pip check
+      - name: Secret scan
+        run: python scripts/secret_scan.py
+      - name: Lint
+        run: python -m ruff check src tests scripts
+      - name: Tests
+        run: python -m pytest -q

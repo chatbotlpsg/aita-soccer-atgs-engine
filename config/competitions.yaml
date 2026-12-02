@@ -1,0 +1,37 @@
+# Five approved research lanes. Internal lane codes are NOT provider keys.
+# A lane is BLOCKED until every blocker is cleared and recorded by the owner.
+schema_version: 1
+timezone_reports: America/Chicago
+timezone_storage: UTC
+lanes:
+  LALIGA:
+    name: La Liga
+    status: BLOCKED
+    provider_sport_key: null        # unverified - obtain from AITA Odds API Agent owner
+    provider_market_key: null       # unverified
+    blockers: [ODDS_EXPORT_FORMAT_UNVERIFIED, HISTORICAL_DATA_NOT_INGESTED, BOOK_RULES_UNVERIFIED, LINEUP_FEED_UNVERIFIED]
+  UCL:
+    name: UEFA Champions League
+    status: BLOCKED
+    provider_sport_key: null
+    provider_market_key: null
+    cross_league: true              # ratings require joint fit with domestic leagues
+    blockers: [ODDS_EXPORT_FORMAT_UNVERIFIED, HISTORICAL_DATA_NOT_INGESTED, BOOK_RULES_UNVERIFIED, LINEUP_FEED_UNVERIFIED, CROSS_LEAGUE_LINKAGE_UNVALIDATED]
+  EPL:
+    name: English Premier League
+    status: BLOCKED
+    provider_sport_key: null
+    provider_market_key: null
+    blockers: [ODDS_KEY_COVERAGE_UNVERIFIED, ODDS_EXPORT_FORMAT_UNVERIFIED, HISTORICAL_DATA_NOT_INGESTED, BOOK_RULES_UNVERIFIED, LINEUP_FEED_UNVERIFIED]
+  BUNDESLIGA:
+    name: German Bundesliga
+    status: BLOCKED
+    provider_sport_key: null
+    provider_market_key: null
+    blockers: [ODDS_KEY_COVERAGE_UNVERIFIED, ODDS_EXPORT_FORMAT_UNVERIFIED, HISTORICAL_DATA_NOT_INGESTED, BOOK_RULES_UNVERIFIED, LINEUP_FEED_UNVERIFIED]
+  LIGUE1:
+    name: French Ligue 1
+    status: BLOCKED
+    provider_sport_key: null
+    provider_market_key: null
+    blockers: [ODDS_KEY_COVERAGE_UNVERIFIED, ODDS_EXPORT_FORMAT_UNVERIFIED, HISTORICAL_DATA_NOT_INGESTED, BOOK_RULES_UNVERIFIED, LINEUP_FEED_UNVERIFIED]

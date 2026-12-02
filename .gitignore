@@ -221,3 +221,31 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ===== AITA ATGS protections (added by Claude Code) =====
+# Project virtual environment (NOTE: virt/ is currently tracked; owner must untrack it)
+virt/
+# Secrets and local credentials
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+secrets/
+credentials*.json
+*_token*.txt
+config/local*.yaml
+# Data, odds, audit ledgers, generated handoffs and logs (never commit)
+data/raw/
+data/processed/
+data/odds/
+data/audit/
+data/historical/
+data/ledger/
+handoff/
+logs/
+reports/generated/
+*.zip
+*.parquet
+data/runs/
