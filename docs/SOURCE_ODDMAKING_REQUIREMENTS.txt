@@ -1,0 +1,498 @@
+# **AITA ATGS V2.1 — Professional Oddsmaking Model Requirements**
+
+**Absolutely. The Python pipeline must be a complete player-level goalscoring probability engine, not simply an xG calculator or a recent goalscorer scanner.**
+
+We need to incorporate the same categories of information that a professional sportsbook trading desk would consider when pricing an anytime goalscorer market.
+
+The engine must answer five fundamental questions:
+
+1. How many goals is the player's team expected to score?
+2. How strong is the opposing defense and goalkeeper?
+3. What percentage of the team's scoring opportunities will this player receive?
+4. How do recent form, expected minutes, injuries and tactical changes affect that probability?
+5. Is the sportsbook offering a price that misrepresents that probability?
+
+These requirements will be mandatory in the Master Engineering Specification for Claude Code.
+
+## **1. Complete oddsmaking feature matrix**
+
+I want the model to evaluate the following categories before generating a player's fair odds.
+
+| Model component                | Required inputs                                                    | Priority                         |
+| ------------------------------ | ------------------------------------------------------------------ | -------------------------------- |
+| Player scoring ability         | Goals per 90, xG per 90, non-penalty xG                            | Critical                         |
+| Opposition defensive strength  | xGA, goals conceded, opponent-adjusted defensive rating            | Critical                         |
+| Goalkeeper strength            | Post-shot xG, goals prevented, goalkeeper availability             | Critical                         |
+| Expected minutes               | Starting probability, substitution history, fitness                | Critical                         |
+| Recent scoring form            | Last 3, 5 and 10 matches, scoring streak                           | High                             |
+| Recent underlying form         | Recent xG, shots, big chances                                      | Critical                         |
+| Team attacking strength        | Team xG, scoring rate, attacking efficiency                        | Critical                         |
+| Penalty responsibility         | First-choice and replacement penalty takers                        | Critical                         |
+| Tactical position              | Striker, false nine, winger, attacking midfielder                  | Critical                         |
+| Shot volume                    | Shots per 90, shots on target, penalty-area attempts               | High                             |
+| Shot quality                   | xG per shot, big chances, shooting locations                       | High                             |
+| Home/away splits               | Player production and opponent defensive splits                    | High                             |
+| Injuries and suspensions       | Missing attackers, defenders and goalkeeper                        | Critical                         |
+| Opposition tactical weaknesses | Aerial defense, transition defense, central and wide vulnerability | High                             |
+| Teammate availability          | Missing playmakers, competing scorers, replacement starters        | High                             |
+| Schedule congestion            | Rest days, travel, accumulated minutes                             | High                             |
+| Competition strength           | Domestic versus Champions League opposition                        | High                             |
+| Match importance               | Qualification scenarios, rotation risk, knockout context           | Medium                           |
+| Weather and pitch              | Conditions that materially affect attacking production             | Secondary                        |
+| Historical head-to-head        | Player versus opponent, with sample-size adjustment                | Secondary                        |
+| Sportsbook consensus           | Multi-book probability benchmark                                   | Critical — separate market layer |
+| Market movement                | Opening, lineup-adjusted and closing prices                        | Critical — separate market layer |
+
+Advanced xG providers such as StatsBomb already incorporate defender positioning, pressure, goalkeeper location and shot characteristics into their chance-quality models. Where available, these inputs should inform our engine without being double-counted.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://hudl.my.site.com\&sz=32)
+
+Hudl Support+1
+
+
+
+## **2. AITA proprietary scoring probability formula**
+
+I recommend a five-layer probability architecture.
+
+01
+
+**AITA Team Strength Model**
+
+Attacking rating, defensive rating, opponent strength and home advantage
+
+02
+
+**AITA Player Scoring Model**
+
+Non-penalty xG, shot volume, finishing ability and recent form
+
+03
+
+**AITA Matchup Adjustment Model**
+
+Opposing defenders, goalkeeper, tactical position and matchup vulnerabilities
+
+04
+
+**AITA Availability & Role Model**
+
+Starting probability, expected minutes, penalty duties and lineup changes
+
+05
+
+**AITA Probability & Calibration Engine**
+
+Scenario simulation, calibrated scoring probability, uncertainty and fair odds
+
+## **AITA Fair Scoring Probability**
+
+Frozen before comparison with sportsbook prices
+
+### **Layer 1 — Team attacking and defensive ratings**
+
+A log-linear team scoring model should estimate non-penalty goal expectations:
+
+\\[ \log(\lambda\_{\text{team}}) =\mu+A_i-D_j+H+\boldsymbol{\beta}^{T}X \\]
+
+Where:
+
+| Variable    | Definition                                 |
+| ----------- | ------------------------------------------ |
+| \\(\mu\\)   | Competition scoring baseline               |
+| \\(A_i\\)   | Attacking strength of the player's team    |
+| \\(D_j\\)   | Defensive strength of the opponent         |
+| \\(H\\)     | Home advantage                             |
+| \\(X\\)     | Lineups, fatigue and other matchup factors |
+| \\(\beta\\) | Statistically estimated coefficients       |
+
+This follows the established attack-versus-defense structure of football Poisson models.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://github.com\&sz=32)
+
+GitHub+1
+
+
+
+### **Layer 2 — Player-level scoring opportunity**
+
+\\[ \lambda\_{i,\text{NP}} =\lambda\_{\text{team,NP}}\times s_i \\]
+
+The player's estimated share \\(s_i\\) of team non-penalty scoring expectation incorporates his minutes, attacking role, historical xG, finishing ability and tactical matchup.
+
+The combined player scoring shares must remain consistent with the team's scoring expectation.
+
+### **Layer 3 — Penalty scoring expectation**
+
+\\[ \lambda\_{i,\text{PK}} =\lambda\_{\text{team penalties}} \times r_i\times c_i \\]
+
+Where \\(r_i\\) represents the player's expected share of penalty attempts and \\(c_i\\) his estimated penalty conversion probability.
+
+### **Layer 4 — Total player scoring expectation**
+
+\\[ \lambda_i=\lambda\_{i,\text{NP}}+\lambda\_{i,\text{PK}} \\]
+
+### **Layer 5 — Anytime goalscorer probability**
+
+Using a conditional Poisson baseline:
+
+\\[ P_i(\text{1+ goals})=1-e^{-\lambda_i} \\]
+
+The final engine should integrate this probability over different lineup, minutes and match scenarios, followed by out-of-sample calibration.
+
+The coefficients must be estimated from historical data, not invented by Claude or manually assigned based on intuition.
+
+## **3. AITA Defensive Strength Index (DSI)**
+
+**This should be a dedicated module inside the Python pipeline.**
+
+We should not evaluate a striker without evaluating the defense he is facing.
+
+| Defensive metric               | What it measures                        |
+| ------------------------------ | --------------------------------------- |
+| Non-penalty xGA per 90         | Underlying defensive vulnerability      |
+| Goals conceded per 90          | Realized defensive performance          |
+| Shots conceded                 | Opposition shooting volume allowed      |
+| Big chances conceded           | High-quality opportunities allowed      |
+| xGA per shot                   | Quality of chances conceded             |
+| Clean-sheet percentage         | Historical defensive outcomes           |
+| Home/away defensive splits     | Venue-specific defensive performance    |
+| Last 5 and 10 match xGA        | Recent defensive deterioration          |
+| Starting defender availability | Defensive lineup changes                |
+| Goalkeeper goals prevented     | Shot-stopping performance               |
+| Set-piece xGA                  | Vulnerability to headers and dead balls |
+| Transition xGA                 | Counterattacking vulnerability          |
+| Strength of schedule           | Quality of previous opponents           |
+
+The index should be standardized within competitions, with cross-league strength adjustments for Champions League matches.
+
+**Proposed defensive rating classification**
+
+Illustrative 0–100 reporting scale; thresholds require validation.
+
+Elite defense
+
+85–100
+
+Strong defense
+
+70–84
+
+Average defense
+
+50–69
+
+Weak defense
+
+30–49
+
+Very weak defense
+
+0–29
+
+This rating would help the trading agent understand why the model changes a player's probability between opponents.
+
+## **4. AITA Recent Form & Scoring Streak Model**
+
+We will absolutely account for scoring streaks, but we must distinguish sustainable attacking improvement from temporary finishing luck.
+
+| Metric                          | Tracking window                 |
+| ------------------------------- | ------------------------------- |
+| Goals scored                    | Last 3, 5, 10 matches           |
+| Consecutive scoring appearances | Current streak                  |
+| Non-penalty xG                  | Last 3, 5, 10 matches           |
+| Shots and shots on target       | Last 5, 10 matches              |
+| Big chances received            | Last 5, 10 matches              |
+| Expected minutes                | Recent starts and substitutions |
+| Goals minus xG                  | Recent and season-long          |
+| Historical scoring rate         | Current and prior seasons       |
+| Opponent quality                | Every historical appearance     |
+
+Consider these two hypothetical players.
+
+**Player A**
+
+Last five matches
+
+Goals
+
+# **5**
+
+xG
+
+# **1.8**
+
+Finishing overperformance
+
+Scoring streak may be difficult to sustain.
+
+**Player B**
+
+Last five matches
+
+Goals
+
+# **2**
+
+xG
+
+# **4.8**
+
+Strong underlying production
+
+Better recent chance creation despite fewer goals.
+
+Player A has the better scoring streak. Player B has the stronger underlying scoring opportunities.
+
+Depending on the rest of the matchup, Player B could deserve a higher scoring probability. Neither should receive an automatic upgrade just because of a streak or an xG shortfall.
+
+**The model must test whether recent scoring streaks add predictive value beyond recent xG, minutes and shot production.**
+
+## **5. AITA Pre-Match Intelligence Module**
+
+This will incorporate the publicly verifiable information a professional trading desk monitors before adjusting its prices.
+
+| Intelligence signal                 | Model response                                    |
+| ----------------------------------- | ------------------------------------------------- |
+| Starting striker ruled out          | Recalculate replacement player's role and minutes |
+| First-choice penalty taker absent   | Reassign expected penalty opportunities           |
+| Starting center-back injured        | Recalculate opposing defensive strength           |
+| Backup goalkeeper starts            | Update goalkeeper rating                          |
+| Winger moves to center-forward      | Recalculate expected scoring share                |
+| Creative midfielder returns         | Reassess team chance creation                     |
+| Manager confirms rotation           | Adjust starting probability and minutes           |
+| Midweek Champions League congestion | Adjust fatigue and substitution expectations      |
+| Tactical formation changes          | Recalculate positional opportunity                |
+| Player returning from injury        | Apply minutes uncertainty                         |
+| Team facing elimination             | Evaluate likely lineup and tactical approach      |
+
+Every intelligence item must carry a source, timestamp, verification status and the affected model inputs.
+
+We will use official team announcements, press conferences, confirmed lineups, reliable reporting and authorized data feeds—not unverified rumors or improperly obtained nonpublic information.
+
+## **6. How opponent strength changes the odds**
+
+Here is an illustrative example of how the same player's probability could change depending on defensive matchup.
+
+**Same player — different opposition**
+
+Hypothetical model output, not actual player forecasts.
+
+Elite defense
+
+29.5%
+
+Expected goals: 0.35
+
+Fair odds: +239
+
+Strong defense
+
+39.3%
+
+Expected goals: 0.50
+
+Fair odds: +154
+
+Average defense
+
+50.3%
+
+Expected goals: 0.70
+
+Fair odds: -101
+
+Weak defense
+
+59.3%
+
+Expected goals: 0.90
+
+Fair odds: -146
+
+Very weak defense
+
+66.7%
+
+Expected goals: 1.10
+
+Fair odds: -200
+
+This is why the same player cannot carry a static anytime-goalscorer probability from one match to the next.
+
+## **7. Interactive AITA oddsmaking calculator**
+
+The following demonstrates how expected minutes, defensive strength and player role can affect fair odds and estimated EV.
+
+Model scoring probability
+
+# **57.96%**
+
+AITA fair odds
+
+# **-138**
+
+Expected goals
+
+# **0.867**
+
+Illustrative EV
+
+# **+44.91%**
+
+Player non-penalty xG per 90
+
+0.75
+
+Expected minutes
+
+80
+
+Opponent defensive adjustment
+
+1.15x
+
+Strong defense
+
+Weak defense
+
+Attacking role / form adjustment
+
+1.00x
+
+Expected penalty goals
+
+0.10
+
+Sportsbook American odds
+
+Sportsbook break-even probability
+
+40.00%
+
+Reset assumptionsSimplified illustrative calculator. The multipliers are not trained model coefficients, and the output is not a validated betting recommendation.
+
+## **8. Monte Carlo simulation — 500,000 iterations**
+
+The Python pipeline will support simulations of the following variables:
+
+| Simulation variable          | Purpose                             |
+| ---------------------------- | ----------------------------------- |
+| Team scoring distribution    | Overall match scoring environment   |
+| Player starting status       | Lineup uncertainty                  |
+| Player minutes distribution  | Substitution and fatigue risk       |
+| Player scoring share         | Distribution of team opportunities  |
+| Opponent defensive strength  | Defensive uncertainty               |
+| Penalty opportunities        | Additional scoring pathways         |
+| Match state                  | Leading, trailing or tied scenarios |
+| Player finishing uncertainty | Regression and estimation risk      |
+| Joint player outcomes        | Correlation between goalscorers     |
+
+The engine will calculate both the analytical baseline and simulation-based probabilities for comparison.
+
+Running 500,000 simulations reduces simulation noise; it does not correct inaccurate inputs or a poorly calibrated model.
+
+## **9. Final Python module requirements**
+
+These are the proposed modules I want Claude Code to develop.
+
+| Python module             | Responsibility                               |
+| ------------------------- | -------------------------------------------- |
+| `team_strength.py`        | Team attacking and defensive ratings         |
+| `defense_strength.py`     | AITA Defensive Strength Index                |
+| `goalkeeper_model.py`     | Goalkeeper strength and availability         |
+| `player_scoring.py`       | Individual scoring expectation               |
+| `recent_form.py`          | Scoring streaks and underlying form          |
+| `minutes_model.py`        | Playing-time probability distribution        |
+| `penalty_model.py`        | Penalty responsibility and conversion        |
+| `tactical_matchup.py`     | Formation and defensive vulnerabilities      |
+| `lineup_intelligence.py`  | Injuries, suspensions and lineup changes     |
+| `competition_strength.py` | League-specific and cross-league adjustments |
+| `monte_carlo.py`          | Joint scoring simulations                    |
+| `calibration.py`          | Probability calibration and backtesting      |
+| `fair_odds.py`            | Probability-to-price conversion              |
+| `odds_adapter.py`         | AITA Odds API Agent integration              |
+| `ev_engine.py`            | Expected value calculations                  |
+| `risk_engine.py`          | Deterministic risk enforcement               |
+| `clv_tracker.py`          | Closing-line validation                      |
+| `audit_engine.py`         | Settlement and model grading                 |
+| `handoff_builder.py`      | Frozen trading agent ZIP                     |
+
+## **10. Mandatory model quality controls**
+
+We will require walk-forward historical testing and feature-ablation tests to determine which inputs genuinely improve forecasting performance.
+
+| Model version | Features tested                           |
+| ------------- | ----------------------------------------- |
+| Baseline A    | Player xG + expected minutes              |
+| Baseline B    | A + team attacking and defensive strength |
+| Model C       | B + recent scoring and underlying form    |
+| Model D       | C + goalkeeper and lineup adjustments     |
+| Model E       | D + tactical and penalty adjustments      |
+| Full V2.1     | All independently validated features      |
+
+This prevents us from building a sophisticated-looking model that actually performs worse than a simple baseline.
+
+It also follows our existing AITA EV framework, which requires opponent adjustments, uncertainty modeling, historical validation and protection against overfitting.&#x20;
+
+Expected Value % (EV%) FRAMEWORK.pdf
+
+
+
+## **11. Updated master development mandate**
+
+## **AITA ATGS V2.1**
+
+Proposed institutional oddsmaking engine
+
+Opponent defensive strength
+
+Goalkeeper strength
+
+Recent scoring streaks
+
+Recent xG and shot production
+
+Team attacking strength
+
+Player expected minutes
+
+Confirmed lineup adjustments
+
+Penalty-taker intelligence
+
+Tactical matchup analysis
+
+Cross-league strength ratings
+
+Public pre-match intelligence
+
+500,000 simulation capacity
+
+Independent fair odds
+
+Eight-book comparison where available
+
+EV, CLV, Brier and ROI auditing
+
+Historical walk-forward validation
+
+Competition coverage
+
+**5**
+
+Muse dependencies
+
+**0**
+
+Initial live capital
+
+**$0**
+
+**These requirements will be incorporated into the Claude Code engineering handoff.**
+
+The remaining engineering challenge is verifying reliable historical and current data coverage across all five competitions. Some advanced defensive and tactical metrics may require licensed data. Unavailable inputs must be flagged, not fabricated.
+
+The formulas, module names and rating classifications above are proposed specifications, not an implemented or validated model.
+
+Our objective is to build AITA's own European soccer player-pricing engine, capable of independently manufacturing fair odds before the specialized trading agent ever sees the sportsbook prices.
