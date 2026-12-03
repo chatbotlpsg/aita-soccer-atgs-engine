@@ -70,17 +70,25 @@ def _binned(values: np.ndarray, prior_values: np.ndarray, prior_weight: float, b
 
 def minutes_distribution(pmf: pd.DataFrame, team_matches: pd.DataFrame, player_id: str, team_id: str,
                          cutoff: pd.Timestamp, status: StartStatus = StartStatus.PROJECTED, *,
-                         lookback: int = 10, prior_weight: float = 3.0) -> MinutesDist:
+                         lookback: int = 10, prior_weight: float = 3.0, cache: dict | None = None) -> MinutesDist:
+    """``cache`` (optional, built by pipeline.FeatureCache) holds pre-cutoff pooled minute arrays and
+    per-team frames so repeated calls in one fold avoid re-filtering the full table."""
     flags: list[str] = []
     if status == StartStatus.CONFIRMED_OUT:
         return MinutesDist([(1.0, False, 0.0)], 0.0, 0.0, 0.0, ["CONFIRMED_OUT"])
-    tm = team_matches[(team_matches["team_id"] == team_id) & (team_matches["kickoff_utc"] < cutoff)]
-    tm = tm.sort_values("kickoff_utc").tail(lookback)
+    if cache is not None:
+        tm = cache["team_recent"](team_id, lookback)
+        d = cache["team_window"](team_id, lookback)
+        pooled_start, pooled_sub = cache["pooled_start"], cache["pooled_sub"]
+    else:
+        tm = team_matches[(team_matches["team_id"] == team_id) & (team_matches["kickoff_utc"] < cutoff)]
+        tm = tm.sort_values(["kickoff_utc", "match_id"], kind="mergesort").tail(lookback)
+        d = pmf[(pmf["team_id"] == team_id) & (pmf["match_id"].isin(set(tm["match_id"])))]
+        pre = pmf[(pmf["kickoff_utc"] < cutoff) & (pmf["minutes"] > 0)]
+        pooled_start = pre.loc[pre["started"], "minutes"].to_numpy()[-5000:]
+        pooled_sub = pre.loc[~pre["started"], "minutes"].to_numpy()[-5000:]
     team_ids = set(tm["match_id"])
-    d = pmf[(pmf["team_id"] == team_id) & (pmf["match_id"].isin(team_ids))]
     own = d[d["player_id"] == player_id]
-    pooled_start = pmf[(pmf["kickoff_utc"] < cutoff) & pmf["started"] & (pmf["minutes"] > 0)]["minutes"].to_numpy()[-5000:]
-    pooled_sub = pmf[(pmf["kickoff_utc"] < cutoff) & ~pmf["started"] & (pmf["minutes"] > 0)]["minutes"].to_numpy()[-5000:]
     if len(own):
         first = own["kickoff_utc"].min()
         n_den = int((tm["kickoff_utc"] >= first).sum())
@@ -90,14 +98,16 @@ def minutes_distribution(pmf: pd.DataFrame, team_matches: pd.DataFrame, player_i
         flags.append("NO_RECENT_APPEARANCES")
     starts = int(own["started"].sum())
     subs = int(((~own["started"]) & (own["minutes"] > 0)).sum())
-    # pooled base rates among players appearing for this team in the window
-    if len(d):
-        per = d.groupby("player_id").agg(st=("started", "sum"), n=("match_id", "nunique"))
-        base_start = float(per["st"].sum() / max(len(team_ids) * len(per), 1)) if len(per) else 0.3
-        base_start = float(np.clip(base_start, 0.05, 0.95))
+    # pooled base rates estimated from players appearing for this team in the window (no fixed constants)
+    if len(d) and team_ids:
+        n_players = d["player_id"].nunique()
+        tot_starts = int(d["started"].sum())
+        tot_subs = int(((~d["started"]) & (d["minutes"] > 0)).sum())
+        base_start = float(np.clip(tot_starts / max(len(team_ids) * n_players, 1), 0.02, 0.98))
+        base_sub = float(np.clip(tot_subs / max(len(team_ids) * n_players - tot_starts, 1), 0.02, 0.98))
     else:
-        base_start = 0.3
-    base_sub = 0.35
+        base_start, base_sub = 0.5, 0.5  # uninformative; row flagged and blocked downstream
+        flags.append("MINUTES_PRIOR_UNINFORMATIVE")
     p_start_proj = (starts + prior_weight * base_start) / (n_den + prior_weight)
     p_sub_ns = (subs + prior_weight * base_sub) / (max(n_den - starts, 0) + prior_weight)
 

@@ -12,7 +12,7 @@ import pandas as pd
 def form_features(pmf: pd.DataFrame, player_id: str, cutoff: pd.Timestamp,
                   windows: tuple[int, ...] = (3, 5, 10), team_model=None) -> dict:
     d = pmf[(pmf["player_id"] == player_id) & (pmf["kickoff_utc"] < cutoff) & (pmf["minutes"] > 0)]
-    d = d.sort_values("kickoff_utc")
+    d = d.sort_values(["kickoff_utc", "match_id"], kind="mergesort")
     out: dict = {"n_apps": int(len(d))}
     has_xg = "np_xg" in d.columns and d["np_xg"].notna().all() and len(d) > 0
     for n in windows:

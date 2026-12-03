@@ -127,6 +127,9 @@ def run_handoff(run_dir: Path, run_id: str, cfg: EngineConfig, *, stage: str, co
     warnings = list(extra_warnings or [])
     if kind == "SYNTHETIC_TEST":
         warnings.insert(0, "SYNTHETIC_TEST_DATA: engineering fixture, not eligible for any decision")
+    if "quality_flags" in fc.columns:
+        lic = sorted({t for q in fc["quality_flags"] for t in str(q).split("|") if t.startswith("LICENCE_UNRESOLVED")})
+        warnings += [f"{t}: research only - no commercial training or redistribution" for t in lic]
     lane_status = cfg.competitions["lanes"].get(competition, {}).get("status")
     if lane_status != "ACTIVE":
         warnings.append(f"LANE_{lane_status}")

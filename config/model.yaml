@@ -41,3 +41,9 @@ validation:
   min_train_days: 180
   holdout_fraction: 0.2    # untouched final test segment (chronological)
   bootstrap_reps: 500
+feature_flags:
+  # Probability-affecting switches for the candidate (research champion) model.
+  # form/tactical remain research features (reported, ablated) but must not adjust probabilities.
+  form_adjustment: false
+  tactical_adjustment: false
+  goalkeeper_adjustment: true   # applied only when keeper shot-stopping data exist

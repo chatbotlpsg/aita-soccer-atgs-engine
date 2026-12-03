@@ -1,0 +1,174 @@
+"""Small, credit-capped coverage test for historical anytime-goalscorer odds (The Odds API v4).
+
+SHADOW / RESEARCH ONLY. Reads prices; never places, logs into or automates any sportsbook.
+
+* The API key is NOT stored anywhere in this repository. It is read from an environment
+  variable (default ODDS_API_KEY) that the owner / AITA Odds API Agent sets for one session.
+  No new keys are created by this tool.
+* Default is a DRY RUN that prints the estimated credit cost and makes no request.
+* ``--execute`` additionally requires ``--max-credits``; the run aborts before any request if
+  the estimate exceeds the cap, and stops mid-run if the credits reported by the API
+  (x-requests-last / x-requests-used headers) would exceed it.
+* One event per lane, one market (player_goal_scorer_anytime), one region (default us).
+
+Cost model (documented by The Odds API, verify on the account's usage page):
+  historical events list       = 1 credit per call
+  historical event odds        = 10 x markets x regions per call (10 here)
+=> about 11 credits per lane, about 55 for all five lanes.
+
+Usage (dry run):
+  virt/Scripts/python.exe scripts/odds_api_atgs_coverage_test.py --date 2025-10-18T10:00:00Z
+Execute (only with an approved budget):
+  set ODDS_API_KEY in the shell for this session, then
+  virt/Scripts/python.exe scripts/odds_api_atgs_coverage_test.py --date 2025-10-18T10:00:00Z --execute --max-credits 60
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import UTC, datetime
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+BASE = "https://api.the-odds-api.com"
+MARKET = "player_goal_scorer_anytime"
+SPORT_KEYS = {
+    "EPL": "soccer_epl",
+    "LALIGA": "soccer_spain_la_liga",
+    "BUNDESLIGA": "soccer_germany_bundesliga",
+    "LIGUE1": "soccer_france_ligue_one",
+    "UCL": "soccer_uefa_champs_league",
+}
+COST_EVENTS = 1
+COST_EVENT_ODDS_PER_MARKET_REGION = 10
+
+
+def estimate(lanes: list[str], regions: list[str]) -> int:
+    return len(lanes) * (COST_EVENTS + COST_EVENT_ODDS_PER_MARKET_REGION * 1 * len(regions))
+
+
+class Budget:
+    def __init__(self, cap: int):
+        self.cap, self.spent, self.log = cap, 0, []
+
+    def check(self, next_cost: int) -> None:
+        if self.spent + next_cost > self.cap:
+            raise SystemExit(f"STOP: next call (~{next_cost}) would exceed --max-credits {self.cap} (spent {self.spent})")
+
+
+def _get(path: str, params: dict, key: str) -> tuple[int, dict, object]:
+    q = urllib.parse.urlencode({**params, "apiKey": key})
+    req = urllib.request.Request(f"{BASE}{path}?{q}", headers={"User-Agent": "atgs-coverage-test/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            body = r.read()
+            return r.status, {k.lower(): v for k, v in r.headers.items()}, json.loads(body)
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", "replace").replace(key, "***")
+        return e.code, {k.lower(): v for k, v in e.headers.items()}, {"error": body[:500]}
+
+
+def summarize_event_odds(payload: dict) -> dict:
+    data = payload.get("data", payload) if isinstance(payload, dict) else {}
+    books = []
+    for bk in data.get("bookmakers", []) or []:
+        for mk in bk.get("markets", []) or []:
+            if mk.get("key") != MARKET:
+                continue
+            names = sorted({o.get("name") for o in mk.get("outcomes", [])})
+            players = {o.get("description") for o in mk.get("outcomes", [])}
+            books.append({"bookmaker": bk.get("key"), "market_last_update": mk.get("last_update"),
+                          "outcome_names": names, "n_outcomes": len(mk.get("outcomes", [])),
+                          "n_players": len(players), "has_no_side": "No" in names})
+    return {"snapshot_timestamp": payload.get("timestamp") if isinstance(payload, dict) else None,
+            "previous_timestamp": payload.get("previous_timestamp") if isinstance(payload, dict) else None,
+            "event_id": data.get("id"), "commence_time": data.get("commence_time"),
+            "home_team": data.get("home_team"), "away_team": data.get("away_team"),
+            "n_bookmakers_with_market": len(books), "bookmakers": books}
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--date", required=True, help="historical snapshot time, ISO-8601 UTC (e.g. 2025-10-18T10:00:00Z)")
+    ap.add_argument("--lanes", default=",".join(SPORT_KEYS), help="comma list of lanes")
+    ap.add_argument("--regions", default="us")
+    ap.add_argument("--key-env", default="ODDS_API_KEY", help="environment variable holding the existing key")
+    ap.add_argument("--execute", action="store_true", help="actually call the API (default dry run)")
+    ap.add_argument("--max-credits", type=int, default=0, help="hard credit cap; required with --execute")
+    a = ap.parse_args(argv)
+    lanes = [x.strip().upper() for x in a.lanes.split(",") if x.strip()]
+    bad = [x for x in lanes if x not in SPORT_KEYS]
+    if bad:
+        raise SystemExit(f"Unapproved lanes: {bad}")
+    regions = [r.strip() for r in a.regions.split(",") if r.strip()]
+    est = estimate(lanes, regions)
+    plan = {"mode": "DRY_RUN" if not a.execute else "EXECUTE", "date": a.date, "lanes": lanes, "regions": regions,
+            "market": MARKET, "estimated_credits": est, "max_credits": a.max_credits}
+    print(json.dumps(plan, indent=2))
+    if not a.execute:
+        print("Dry run only: no request made.")
+        return 0
+    if a.max_credits <= 0:
+        raise SystemExit("--execute requires an approved --max-credits budget")
+    if est > a.max_credits:
+        raise SystemExit(f"Estimated {est} credits exceeds --max-credits {a.max_credits}; aborting before any request")
+    key = os.environ.get(a.key_env)
+    if not key:
+        raise SystemExit(f"Environment variable {a.key_env} is not set (key must be supplied by the owner/agent)")
+
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    out = REPO / "data" / "odds" / "coverage_test" / stamp
+    out.mkdir(parents=True, exist_ok=True)
+    budget = Budget(a.max_credits)
+    report = {"plan": plan, "run_utc": stamp, "lanes": {}}
+
+    def call(path, params, cost, tag):
+        budget.check(cost)
+        status, hdr, body = _get(path, params, key)
+        raw = json.dumps(body, sort_keys=True).encode()
+        (out / f"{tag}.json").write_bytes(raw)
+        used_last = int(hdr.get("x-requests-last", cost) or 0)
+        budget.spent += used_last
+        rec = {"tag": tag, "status": status, "credits_last": used_last, "requests_used": hdr.get("x-requests-used"),
+               "requests_remaining": hdr.get("x-requests-remaining"), "sha256": hashlib.sha256(raw).hexdigest()}
+        budget.log.append(rec)
+        return status, body, rec
+
+    for lane in lanes:
+        sk = SPORT_KEYS[lane]
+        lr: dict = {"sport_key": sk}
+        st, ev, rec = call(f"/v4/historical/sports/{sk}/events", {"date": a.date}, COST_EVENTS, f"{lane}_events")
+        lr["events_call"] = rec
+        events = (ev.get("data") if isinstance(ev, dict) else None) or []
+        upcoming = sorted((e for e in events if e.get("commence_time", "") > a.date), key=lambda e: e["commence_time"])
+        if st != 200 or not upcoming:
+            lr["result"] = "NO_EVENT_AT_SNAPSHOT" if st == 200 else f"HTTP_{st}"
+            report["lanes"][lane] = lr
+            continue
+        e = upcoming[0]
+        cost = COST_EVENT_ODDS_PER_MARKET_REGION * len(regions)
+        st, od, rec = call(f"/v4/historical/sports/{sk}/events/{e['id']}/odds",
+                           {"date": a.date, "regions": ",".join(regions), "markets": MARKET, "oddsFormat": "american",
+                            "dateFormat": "iso"}, cost, f"{lane}_event_odds")
+        lr["event_odds_call"] = rec
+        lr["summary"] = summarize_event_odds(od) if st == 200 else None
+        lr["result"] = ("MARKET_AVAILABLE" if st == 200 and lr["summary"]["n_bookmakers_with_market"]
+                        else ("MARKET_NOT_RETURNED" if st == 200 else f"HTTP_{st}"))
+        report["lanes"][lane] = lr
+    report["credits_spent_reported"] = budget.spent
+    report["calls"] = budget.log
+    (out / "coverage_report.json").write_text(json.dumps(report, indent=2))
+    print(json.dumps({k: v.get("result") for k, v in report["lanes"].items()}, indent=2))
+    print(f"credits spent (API-reported): {budget.spent}; report: {out / 'coverage_report.json'}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

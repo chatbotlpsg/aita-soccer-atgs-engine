@@ -51,6 +51,34 @@ def ece(p, y, bins: int = 10) -> float:
     return float(sum(r["n"] * abs(r["mean_p"] - r["obs_rate"]) for r in tab) / n) if n else float("nan")
 
 
+def calibration_slope_intercept(p, y, iters: int = 50) -> dict:
+    """Unpenalized logistic recalibration y ~ a + b*logit(p) (Newton). Perfect calibration: a=0, b=1.
+
+    Also returns calibration-in-the-large (intercept with slope fixed at 1)."""
+    x, y = logit(p), np.asarray(y, float)
+    out = {"n": int(len(y)), "slope": float("nan"), "intercept": float("nan"), "citl": float("nan")}
+    if len(y) < 30 or y.min() == y.max():
+        return out
+    X = np.column_stack([np.ones_like(x), x])
+    b = np.array([0.0, 1.0])
+    for _ in range(iters):
+        q = 1 / (1 + np.exp(-(X @ b)))
+        H = X.T @ (X * (q * (1 - q))[:, None]) + 1e-9 * np.eye(2)
+        step = np.linalg.solve(H, X.T @ (y - q))
+        b = b + step
+        if np.max(np.abs(step)) < 1e-10:
+            break
+    a = 0.0
+    for _ in range(iters):
+        q = 1 / (1 + np.exp(-(x + a)))
+        step = float(np.sum(y - q) / max(np.sum(q * (1 - q)), 1e-12))
+        a += step
+        if abs(step) < 1e-12:
+            break
+    out.update(intercept=float(b[0]), slope=float(b[1]), citl=float(a))
+    return out
+
+
 def cluster_bootstrap_diff(p_a, p_b, y, clusters, reps: int = 500, seed: int = 0, metric=brier) -> dict:
     """Paired metric difference (metric(a) - metric(b)); resampling whole matches (clusters)."""
     p_a, p_b, y = np.asarray(p_a, float), np.asarray(p_b, float), np.asarray(y, float)

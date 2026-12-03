@@ -66,8 +66,8 @@ def validate(matches: pd.DataFrame, appearances: pd.DataFrame, team_league: dict
     a["minutes"] = pd.to_numeric(a["minutes"], errors="raise").clip(lower=0)
     if (a["minutes"] > 130).any():
         raise DataBlockedError("minutes > 130 found")
-    avail = {c: (c in m.columns and m[c].notna().any()) for c in MATCH_OPTIONAL}
-    avail.update({c: (c in a.columns and a[c].notna().any()) for c in APP_OPTIONAL})
+    avail = {c: bool(c in m.columns and m[c].notna().any()) for c in MATCH_OPTIONAL}
+    avail.update({c: bool(c in a.columns and a[c].notna().any()) for c in APP_OPTIONAL})
     # Goals consistency: player goals per team must not exceed team goals (own goals are residual)
     if "goals" in a.columns:
         g = a.groupby(["match_id", "team_id"])["goals"].sum()
@@ -79,7 +79,7 @@ def validate(matches: pd.DataFrame, appearances: pd.DataFrame, team_league: dict
         bad = j[j["pg"] > j["tg"]]
         if len(bad):
             raise DataBlockedError(f"{len(bad)} team-matches where player goals exceed team goals")
-    m = m.sort_values("kickoff_utc").reset_index(drop=True)
+    m = m.sort_values(["kickoff_utc", "match_id"], kind="mergesort").reset_index(drop=True)
     return HistoricalData(m, a, dict(team_league or {}), avail, source_kind)
 
 

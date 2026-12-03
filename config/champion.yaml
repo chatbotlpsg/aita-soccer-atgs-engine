@@ -1,0 +1,24 @@
+# Research champion record. RESEARCH ONLY - NOT PROMOTED. No lane may activate from this record.
+schema_version: 1
+champion_id: MODEL_E_2015_16_RESEARCH
+status: RESEARCH_CHAMPION_NOT_PROMOTED
+frozen_utc: "2026-12-02T00:00:00Z"
+model_version: atgs-2.1.0-dev
+structure:
+  - team quasi-Poisson attack/defense model (np_xg target, ridge pooling, time decay)
+  - empirical-Bayes on-pitch npxG share x expected-minutes scenarios
+  - opponent goalkeeper conversion effect (only when PSxG/shot-stopping data exist; absent in 2015/16 source)
+  - explicit penalty pathway (taker priority, team attempt rate, taker conversion)
+  - optional plain (lane-pooled) logistic calibration, no covariates
+excluded_from_probability:
+  form_adjustment: "recent scoring / streak covariates - no evidence of value (C vs B dev -0.00034, CI < 0)"
+  tactical_adjustment: "role covariates - not separately validated; retained as research features only"
+evidence:
+  report: docs/MODEL_EVALUATION_2015_16.md
+  data: StatsBomb Open Data 2015/16 (EPL, LALIGA, LIGUE1); licence UNRESOLVED (config/data_licences.yaml)
+  holdout_status: CONSUMED (config/holdout_registry.yaml) - may not be reused for selection or tuning
+promotion_requirements:
+  - licensed modern data (2024/25+) with commercial model-training permission confirmed in writing
+  - fresh untouched holdout per competition, per-competition calibration evidence
+  - market benchmark on identical players/fixtures/timestamps/settlement
+  - owner approval; Master Audit Protocol n=30/50/100 gates

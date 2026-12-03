@@ -110,7 +110,7 @@ def cmd_ingest(a) -> int:
     if tl:
         pd.DataFrame({"team_id": list(tl), "league": list(tl.values())}).to_csv(out / "team_league.csv", index=False)
     cov = {"dir": str(out), "matches": len(h.matches), "appearances": len(h.appearances),
-           "by_lane_season": h.matches.groupby(["lane", "season"]).size().to_dict(),
+           "by_lane_season": {f"{k[0]}|{k[1]}": int(v) for k, v in h.matches.groupby(["lane", "season"]).size().items()},
            "availability": h.availability, "raw_sha256": {"matches": sha256_file(Path(a.matches)),
                                                           "appearances": sha256_file(Path(a.appearances))}}
     (out / "coverage_report.json").write_text(json.dumps(cov, indent=2, default=str))
@@ -119,11 +119,19 @@ def cmd_ingest(a) -> int:
 
 
 def cmd_backtest(a) -> int:
-    from .backtest import walk_forward
+    from .backtest import champion_report, walk_forward
+    from .governance import data_sources, licence_flags, load_governance
     cfg = load_config()
+    gov = load_governance()
     hist = _load_hist(Path(a.hist_dir))
-    df, rep = walk_forward(hist, cfg, stage=a.stage, max_folds=a.max_folds,
+    df, rep = walk_forward(hist, cfg, stage=a.stage, max_folds=a.max_folds, min_train_days=a.min_train_days,
+                           fold_days=a.fold_days,
                            progress=lambda i, n, c: print(f"fold {i + 1}/{n} cutoff {c}", file=sys.stderr))
+    srcs = data_sources(hist)
+    rep["champion"] = champion_report(df, cfg, sources=srcs, holdouts=gov["holdouts"],
+                                      descriptive_only=a.descriptive_only)
+    rep["governance"] = {"data_sources": srcs, "licence_flags": licence_flags(srcs, gov["licences"]),
+                         "stage": a.stage}
     out = REPO_ROOT / "reports" / "generated"
     out.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
@@ -131,6 +139,16 @@ def cmd_backtest(a) -> int:
     (out / f"backtest_report_{stamp}.json").write_text(json.dumps(rep, indent=2, default=str))
     _print(rep)
     return 0
+
+
+def cmd_leakage_audit(a) -> int:
+    from .backtest import leakage_audit
+    cfg = load_config()
+    hist = _load_hist(Path(a.hist_dir))
+    res = leakage_audit(hist, cfg, stage=a.stage, max_folds=a.max_folds, min_train_days=a.min_train_days,
+                        fold_days=a.fold_days)
+    _print(res)
+    return 0 if res["passed"] else 2
 
 
 def cmd_forecast(a) -> int:
@@ -215,7 +233,18 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--hist-dir", required=True)
     b.add_argument("--stage", default="late", choices=["late", "early"])
     b.add_argument("--max-folds", type=int)
+    b.add_argument("--min-train-days", type=int, help="override config validation.min_train_days")
+    b.add_argument("--fold-days", type=int, help="override config validation.fold_days")
+    b.add_argument("--descriptive-only", action="store_true",
+                   help="label results descriptive (e.g. data whose holdout was already examined)")
     b.set_defaults(fn=cmd_backtest)
+    la = s.add_parser("leakage-audit")
+    la.add_argument("--hist-dir", required=True)
+    la.add_argument("--stage", default="late", choices=["late", "early"])
+    la.add_argument("--max-folds", type=int, default=2)
+    la.add_argument("--min-train-days", type=int)
+    la.add_argument("--fold-days", type=int)
+    la.set_defaults(fn=cmd_leakage_audit)
     f = s.add_parser("forecast")
     f.add_argument("--hist-dir", required=True)
     f.add_argument("--fixtures", required=True)

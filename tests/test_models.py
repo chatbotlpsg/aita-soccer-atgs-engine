@@ -174,3 +174,14 @@ def test_forecast_fixture_end_to_end(synth, cfg):
     with pytest.raises(DataBlockedError):
         forecast_fixture(b, f, "early", (fx["kickoff_utc"] + pd.Timedelta(minutes=5)).to_pydatetime(), LineupState(),
                          cfg, run_id="r", n_draws=1000)
+
+
+def test_feature_cache_matches_uncached(synth, cfg):
+    hist, _ = synth
+    cut = hist.matches["kickoff_utc"].iloc[-10]
+    b = fit_bundle(hist, cut, cfg)
+    pre = b.pmf[b.pmf["kickoff_utc"] < cut]
+    for pid, team in pre[["player_id", "team_id"]].drop_duplicates().head(25).itertuples(index=False):
+        a = minutes_distribution(b.pmf, b.team_matches, pid, team, cut)
+        c = minutes_distribution(b.pmf, b.team_matches, pid, team, cut, cache=b.cache.minutes_cache())
+        assert a.scenarios == c.scenarios and a.flags == c.flags

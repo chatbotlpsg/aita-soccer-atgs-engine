@@ -14,7 +14,8 @@ from .fair_odds import break_even
 from .schemas import Decision, DecisionRow, OddsSnapshot, PricingRow
 
 CRITICAL_FLAG_PREFIXES = ("TEAM_UNRATED", "LEAGUE_UNLINKED", "NO_RECENT_APPEARANCES", "SHARE_NO_HISTORY",
-                          "GK_UNKNOWN", "OPTIMIZER_WARNING")
+                          "GK_UNKNOWN", "OPTIMIZER_WARNING", "MINUTES_PRIOR_UNINFORMATIVE",
+                          "LICENCE_UNRESOLVED")
 
 
 @dataclass(frozen=True)

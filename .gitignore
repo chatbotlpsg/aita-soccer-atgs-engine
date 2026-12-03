@@ -249,3 +249,4 @@ reports/generated/
 *.zip
 *.parquet
 data/runs/
+data/archive/

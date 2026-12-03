@@ -1,0 +1,20 @@
+# Data licence register. Status values: CONFIRMED | UNRESOLVED | PROHIBITED.
+# Any source not CONFIRMED for commercial_model_training blocks lane activation (critical risk flag).
+schema_version: 1
+sources:
+  statsbomb_open_data:
+    status: UNRESOLVED
+    commercial_model_training: false
+    redistribution: false
+    attribution_required: true
+    note: "StatsBomb Open Data user agreement; owner/StatsBomb confirmation of commercial use pending. Research only; do not redistribute derived datasets."
+  synthetic:
+    status: CONFIRMED
+    commercial_model_training: true
+    redistribution: true
+    note: "Engineering fixtures generated in-repo."
+  sportmonks:
+    status: UNRESOLVED
+    commercial_model_training: false
+    redistribution: false
+    note: "ToS art. 6.3 personal/non-commercial; art. 6.2 storage requires written consent. Not subscribed."

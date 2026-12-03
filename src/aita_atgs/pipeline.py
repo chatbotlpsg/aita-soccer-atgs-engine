@@ -25,6 +25,7 @@ from .goalkeeper_model import (
     keeper_ratings,
     starting_keeper_map,
 )
+from .governance import assert_feature_flags, data_sources, licence_flags, load_governance
 from .historical import HistoricalData
 from .lineup_intelligence import LineupState
 from .minutes_model import minutes_distribution, team_match_table
@@ -34,6 +35,42 @@ from .player_scoring import ShareModel, fit_shares, player_match_frame
 from .recent_form import form_features
 from .schemas import DataSourceKind, Fixture, ForecastRow, Stage, StartStatus
 from .team_strength import TeamModel, fit_team_model
+
+
+class FeatureCache:
+    """Pre-cutoff indexes built once per fitted bundle (performance only; identical results)."""
+
+    def __init__(self, pmf: pd.DataFrame, team_matches: pd.DataFrame, hist: HistoricalData, cutoff: pd.Timestamp):
+        pre = pmf[pmf["kickoff_utc"] < cutoff]
+        self.by_player = {k: g for k, g in pre.groupby("player_id", sort=False)}
+        self.by_team = {k: g for k, g in pre.groupby("team_id", sort=False)}
+        tm = team_matches[team_matches["kickoff_utc"] < cutoff].sort_values(["kickoff_utc", "match_id"], kind="mergesort")
+        self.tm_by_team = {k: g for k, g in tm.groupby("team_id", sort=False)}
+        played = pre[pre["minutes"] > 0]
+        self.pooled_start = played.loc[played["started"], "minutes"].to_numpy()[-5000:]
+        self.pooled_sub = played.loc[~played["started"], "minutes"].to_numpy()[-5000:]
+        self.keeper_map = starting_keeper_map(hist.as_of(cutoff))
+        self._win: dict = {}
+        self.empty_pmf = pre.iloc[0:0]
+        self.empty_tm = tm.iloc[0:0]
+
+    def team_recent(self, team_id: str, lookback: int) -> pd.DataFrame:
+        return self.tm_by_team.get(team_id, self.empty_tm).tail(lookback)
+
+    def team_window(self, team_id: str, lookback: int) -> pd.DataFrame:
+        key = (team_id, lookback)
+        if key not in self._win:
+            ids = set(self.team_recent(team_id, lookback)["match_id"])
+            g = self.by_team.get(team_id, self.empty_pmf)
+            self._win[key] = g[g["match_id"].isin(ids)]
+        return self._win[key]
+
+    def player(self, player_id: str) -> pd.DataFrame:
+        return self.by_player.get(player_id, self.empty_pmf)
+
+    def minutes_cache(self) -> dict:
+        return {"team_recent": self.team_recent, "team_window": self.team_window,
+                "pooled_start": self.pooled_start, "pooled_sub": self.pooled_sub}
 
 
 @dataclass
@@ -50,6 +87,13 @@ class ModelBundle:
     calibrator: Calibrator | None = None
     data_hash: str = ""
     flags: list[str] = field(default_factory=list)
+    _cache: FeatureCache | None = None
+
+    @property
+    def cache(self) -> FeatureCache:
+        if self._cache is None:
+            self._cache = FeatureCache(self.pmf, self.team_matches, self.hist, self.cutoff)
+        return self._cache
 
 
 def data_fingerprint(hist: HistoricalData) -> str:
@@ -79,7 +123,9 @@ def fit_bundle(hist: HistoricalData, cutoff: pd.Timestamp, cfg: EngineConfig, pm
                         max_share=mc["player_share"]["max_share"])
     pens = fit_penalties(pmf, hist.matches, cutoff, team_prior_matches=mc["penalties"]["team_prior_matches"],
                          conv_prior_attempts=mc["penalties"]["conversion_prior_attempts"])
+    assert_feature_flags(cfg)
     flags = list(team.flags) + conv.flags + kr.flags + shares.flags + pens.flags
+    flags += licence_flags(data_sources(hist), load_governance()["licences"])
     if target != tm_cfg["target"]:
         flags.append("TEAM_TARGET_FALLBACK_NP_GOALS")
     return ModelBundle(cutoff, hist, pmf, team_match_table(hist.matches), team, conv, kr, shares, pens,
@@ -89,7 +135,7 @@ def fit_bundle(hist: HistoricalData, cutoff: pd.Timestamp, cfg: EngineConfig, pm
 def default_squad(bundle: ModelBundle, team_id: str, lookback_matches: int = 10) -> list[tuple[str, str, str | None]]:
     """Players with appearances in the team's last N matches before cutoff (projection only)."""
     tm = bundle.team_matches
-    ids = tm[(tm["team_id"] == team_id) & (tm["kickoff_utc"] < bundle.cutoff)].sort_values("kickoff_utc")
+    ids = tm[(tm["team_id"] == team_id) & (tm["kickoff_utc"] < bundle.cutoff)].sort_values(["kickoff_utc", "match_id"], kind="mergesort")
     ids = set(ids.tail(lookback_matches)["match_id"])
     d = bundle.pmf[(bundle.pmf["team_id"] == team_id) & bundle.pmf["match_id"].isin(ids)]
     if "is_goalkeeper" in d.columns:
@@ -103,9 +149,8 @@ def default_squad(bundle: ModelBundle, team_id: str, lookback_matches: int = 10)
 
 
 def _last_keeper(bundle: ModelBundle, team_id: str) -> str | None:
-    km = starting_keeper_map(bundle.hist.as_of(bundle.cutoff))
-    tm = bundle.team_matches
-    recent = tm[(tm["team_id"] == team_id) & (tm["kickoff_utc"] < bundle.cutoff)].sort_values("kickoff_utc")
+    km = bundle.cache.keeper_map
+    recent = bundle.cache.team_recent(team_id, 10**6)
     for mid in reversed(recent["match_id"].tolist()):
         k = km.get((str(mid), str(team_id)))
         if k:
@@ -125,6 +170,9 @@ def build_team_spec(bundle: ModelBundle, fixture: Fixture, team_id: str, opp_id:
         flags.append("OPP_GK_PROJECTED_LAST_START")
     k_rating, kf = bundle.keepers.get(opp_keeper)
     flags += kf
+    if not cfg.model.get("feature_flags", {}).get("goalkeeper_adjustment", True):
+        k_rating = None
+        flags.append("GK_ADJUSTMENT_DISABLED")
     lam = lam_xg * bundle.conversion.multiplier(k_rating)
     if squad is None:
         squad = default_squad(bundle, team_id)
@@ -139,7 +187,7 @@ def build_team_spec(bundle: ModelBundle, fixture: Fixture, team_id: str, opp_id:
         status = lineup.status.get(pid, StartStatus.PROJECTED)
         md = minutes_distribution(bundle.pmf, bundle.team_matches, pid, team_id, bundle.cutoff, status,
                                   lookback=cfg.model["minutes"]["lookback_appearances"],
-                                  prior_weight=cfg.model["minutes"]["prior_weight"])
+                                  prior_weight=cfg.model["minutes"]["prior_weight"], cache=bundle.cache.minutes_cache())
         role = lineup.role.get(pid) or pos
         s, s_sd, sf = bundle.shares.get(pid, None)
         players.append(PlayerSpec(pid, s, s_sd, md, bundle.penalties.conversion(pid)))
@@ -186,7 +234,7 @@ def forecast_fixture(bundle: ModelBundle, fixture: Fixture, stage: Stage, as_of:
         for p in spec.players:
             r = res[p.player_id]
             m = meta[p.player_id]
-            ff = form_features(bundle.pmf, p.player_id, bundle.cutoff)
+            ff = form_features(bundle.cache.player(p.player_id), p.player_id, bundle.cutoff)
             p_out = r.p_mc if r.p_mc is not None else r.p_analytic
             flags = sorted(set(tflags + spec.flags + m["flags"] + bundle.flags
                                + [f"WATCH:{w}" for w in lineup.watch.get(p.player_id, [])]))

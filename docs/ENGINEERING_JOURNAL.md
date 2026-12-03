@@ -125,3 +125,85 @@ Config: `config/competitions.yaml` (all five lanes **BLOCKED** with named blocke
 7. **Real-data acceptance not achieved:** no real-data shadow row has been produced, priced, closed or
    settled. All lanes remain BLOCKED. Production-readiness report and trading-agent instructions are **not**
    due until this passes (roadmap §4/§6).
+
+---
+
+## 2026-12-02 — Session 1 (cont.): first real data
+
+### Download (owner approved; scope chosen: 3 leagues, streamed)
+* `scripts/statsbomb_fetch_convert.py`: per match download lineups + events → SHA-256 → convert → cache → discard raw.
+  1,137 matches (EPL 380, La Liga 380, Ligue 1 377, 2015/16), **3.43 GB transferred, 0 failures, ~14 MB on disk**.
+  All regulation scores reconcile with official scores. Bundesliga (34 matches) and UCL (1 match) not usable from this source.
+* `ingest` passed the data contract (coverage report under `data/historical/<stamp>/`).
+* Licence: StatsBomb Open Data user agreement terms — **owner still to confirm** fit for proprietary research use.
+
+### Fixes and improvements
+1. `FeatureCache` (per-fold pre-cutoff indexes) — walk-forward 2.4× faster; equality test with uncached path added.
+2. **Reproducibility bug:** unstable sorts on tied kick-off times could change "last N matches" windows between
+   code paths → all chronological sorts now stable with `match_id` tie-break.
+3. **Removed an unfitted constant:** substitute-appearance prior 0.35 → estimated from the team's own window
+   (rows with no information flagged `MINUTES_PRIOR_UNINFORMATIVE` and treated as critical → WATCH).
+4. `ingest` coverage report JSON key bug; availability flags now booleans; `backtest --min-train-days/--fold-days`.
+* Tests: 72 passed; ruff clean.
+
+### First real-data walk-forward → see `docs/MODEL_EVALUATION_2015_16.md`
+* B (team attack/defense × share) beats direct npxG×minutes baseline A out-of-sample (holdout Brier +0.0038, CI excludes 0).
+* E (+ penalty pathway) improves on B (holdout raw Brier +0.00096, CI excludes 0).
+* Recent form / scoring-streak covariates: **no added value** (slightly harmful in development) — kept out.
+* Goalkeeper effect untestable (no PSxG). No market benchmark (no historical player prices) → no EV/CLV evidence.
+* Lane blockers for EPL/LALIGA/LIGUE1 updated: `HISTORICAL_DATA_SINGLE_OLD_SEASON_2015_16`, `CURRENT_SEASON_DATA_UNLICENSED`.
+  All lanes remain **BLOCKED**.
+
+### Next requirements
+* Current-season licensed player data (xG, lineups, PSxG) for all five lanes — owner decision.
+* Historical player-market (ATGS) prices for a market-benchmark backtest — via Odds API Agent history if available.
+* Odds API Agent export sample, verified book rules, Master Audit Protocol V2.0 (unchanged from earlier list).
+
+## 2026-12-02 — Phase 4: modern data and market validation (preparation)
+
+### Governance (new)
+* `config/champion.yaml` — Model E frozen as **RESEARCH_CHAMPION_NOT_PROMOTED** (doc: `docs/MODEL_E_RESEARCH_CHAMPION.md`).
+* `config/model.yaml` `feature_flags`: `form_adjustment: false`, `tactical_adjustment: false`, `goalkeeper_adjustment: true`.
+  `governance.assert_feature_flags` (called by `fit_bundle`) refuses enabling unvalidated adjustments.
+* `config/holdout_registry.yaml` — 2015/16 fold 6 registered **CONSUMED**; overlapping backtests are labelled
+  `descriptive_only` with `HOLDOUT_ALREADY_CONSUMED`.
+* `config/data_licences.yaml` — StatsBomb Open Data and Sportmonks **UNRESOLVED**. Bundles fitted on any source not
+  confirmed for commercial training carry `LICENCE_UNRESOLVED:<source>` (critical risk flag); handoffs add a warning.
+* 2015/16 artifacts preserved in `data/archive/statsbomb_2015_16_model_e/` with `SHA256SUMS` and `LICENCE_STATUS.md`
+  (gitignored; `data/archive/` added to `.gitignore`).
+
+### Validation harness extensions (`backtest.py`, `calibration.py`)
+* New columns: `p_E_nodef`, `p_E_noatt`, `p_E_roleshare`, `stage`, `start_status`; extra calibrations `pc_Eplain`
+  (champion) and `pc_Erole` (tactical test).
+* `champion_report`: per-lane n / Brier / log loss / calibration slope, intercept, CITL / reliability; high-probability
+  segments (≥0.30, ≥0.45); clustered paired CIs for each component. `calibration_slope_intercept` added.
+* `leakage_audit` + CLI `leakage-audit`: scrambles all post-cutoff outcome fields and asserts unchanged raw probabilities.
+* **Leakage fix:** projected-stage goalkeeper exclusion used future positions → now pre-cutoff history only.
+* CLI `backtest` now writes `champion` and `governance` sections; `--descriptive-only` flag.
+
+### Odds coverage tool
+* `scripts/odds_api_atgs_coverage_test.py`: dry-run default, `--execute` needs `--max-credits`, key from env var only,
+  ~55 credits for five lanes. **Not executed** — no Odds API Agent session reachable; awaiting owner budget approval.
+  Doc: `docs/HISTORICAL_ATGS_ODDS_COVERAGE.md`.
+
+### Provider research
+* `docs/FOOTBALL_DATA_PROVIDER_COMPARISON.md`: Sportmonks covers all five lanes for xG from 2024 onward. Player npxG
+  and big chances are not offered. Its general terms restrict use to personal/non-commercial purposes and need written
+  consent for storage, so written permission is required before any purchase. Nothing purchased.
+
+### Descriptive 2015/16 results (no tuning) → `docs/MODERN_DATA_VALIDATION_PLAN.md`
+* Late raw Brier reproduces the earlier evaluation exactly (dev 0.07935, holdout 0.08145).
+* Every structural component helps when pooled: attack, defense, individual share and penalties all have CIs above 0.
+  Form and tactical calibration covariates do not; in the projected stage they hurt.
+* Raw calibration slope ≈ 1.04–1.10 (top tail under-predicted); plain calibration corrects most of it.
+* Real-data leakage audit (late, fold 1): max |Δp| = 0 → passed.
+
+### Status
+* Tests: 83 passed (72 preserved + 11 new in `tests/test_phase4_governance.py`); ruff clean; secret scan 0 findings.
+* All lanes BLOCKED; shadow only; $0; zero Muse. No Git operations performed (owner).
+
+### Owner actions required
+1. Approve ≤ 60 Odds API credits and a snapshot date, and supply the existing key via env var (or hand the tool to the
+   Odds API Agent).
+2. Decide on contacting Sportmonks (written training/storage permission) and/or a commercial event-data provider.
+3. Confirm StatsBomb Open Data licence position for the preserved research artifacts.

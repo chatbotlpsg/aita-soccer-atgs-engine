@@ -38,7 +38,7 @@ def defensive_profile(hist: HistoricalData, team_id: str, cutoff: pd.Timestamp) 
     if not rows:
         out["available"] = False
         return out
-    d = pd.concat(rows).sort_values("kickoff_utc")
+    d = pd.concat(rows).sort_values("kickoff_utc", kind="mergesort")
     out["available"] = True
     out["n_matches"] = int(len(d))
 

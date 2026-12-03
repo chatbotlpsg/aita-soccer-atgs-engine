@@ -57,7 +57,7 @@ def player_match_frame(hist: HistoricalData) -> pd.DataFrame:
         a["pk_goals"] = np.nan
     a["np_goals"] = a["goals"] - a["pk_goals"].fillna(0)
     a["role_group"] = [role_group(p) for p in (a["position"] if "position" in a.columns else [None] * len(a))]
-    return a.sort_values("kickoff_utc").reset_index(drop=True)
+    return a.sort_values(["kickoff_utc", "match_id"], kind="mergesort").reset_index(drop=True)
 
 
 @dataclass
