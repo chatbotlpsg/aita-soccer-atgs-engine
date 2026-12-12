@@ -79,3 +79,46 @@ xGOT / goals prevented may require xG Advanced (≈ €199+/month). To be confir
 3. Only after a written licence: run a 14-day Sportmonks trial limited to a coverage audit (null rates per field, lineup timing,
    sidelined timestamps), not model training.
 4. Lanes stay BLOCKED; player npxG and big chances remain recorded gaps until a source provides them.
+
+## 5. Phase 5 — Sportmonks Starter + xG evaluation (2026-12-03, desk research; nothing purchased)
+Sources: sportmonks.com plans-pricing, xG page, FAQ, expected-lineups page, Terms of Service, docs.sportmonks.com
+(squads, sidelined). "Not stated" means the published page does not say. These items must be confirmed in writing.
+
+| Requirement | Finding | Status |
+|---|---|---|
+| Price | Starter €29/month (€24/month billed yearly) + "xG & Pressure Index" bundle from €29 (€24 yearly) → **≈ €58/month list**, matching the owner's estimate, before VAT and other charges. Whether the bundle price applies on Starter is not stated. The xG page also lists xG Basic €15 and Advanced €159 per month on yearly billing. | Confirm with sales |
+| All five competitions | "Pick any 5 leagues worldwide". UCL id 2 and La Liga id 564 are confirmed in the FAQ; EPL 8, Bundesliga 82 and Ligue 1 301 come from the earlier docs read. **Whether UCL counts as one of the 5 is not stated.** League swaps have an unstated monthly limit. | Confirm with sales |
+| Player xG | Listed at player level (with xGoT) | Expected PASS |
+| Player npxG | **Not offered.** npxG is listed at team level only. | **GAP**: derive from player xG minus penalty xG only if penalty-shot xG is exposed per event (to verify) |
+| Team xG / xGA | Team-level npxG, xGA and others are listed | Expected PASS |
+| GK xGOT / goals prevented | Player xGoT listed. "Expected goals prevented" is listed as a defensive metric; its level (player or team) is unclear. | Verify in trial |
+| xG history | "Available from the 2024 season onward" | 2024/25+ only |
+| Basic vs Advanced | Same metrics; Advanced is live (≤ 5-min updates), Basic is post-match | Basic suffices for pre-match model |
+| Starting lineups | "Confirmed starting lineup, formations" on all plans | Expected PASS |
+| Expected minutes / predicted lineups | **Expected Lineups is an add-on for Growth and Pro only (€159–199/month); not available on Starter.** | **GAP on Starter**: minutes must come from our own model |
+| Substitutions, penalties | Events incl. "substitutions and penalties" on all plans | Expected PASS |
+| Injuries / suspensions | `sidelined` include on fixtures and teams (plus `sidelinedHistory`), "Included in All Plans" | Expected PASS; as-of timing to verify |
+| Current squads | "GET Team Squad by Team ID" (current domestic squad); by season: `/v3/football/squads/seasons/{seasonID}/teams/{teamID}` | Expected PASS |
+| Transfer history | Transfers endpoints listed (all, latest, by team, by player); paths not captured | Verify in trial |
+| Historical data | Data older than three seasons is a one-time add-on (from €29); 2024/25 appears to fall inside the included window (implied, not stated) | Confirm |
+| Rate limit | 2,000 calls per entity per hour (Starter) | OK for pilot |
+| **Commercial model training / derived output** | ToS art. 6(3): "personal and non-commercial purposes" only. Art. 6(2): storage needs prior written consent. Art. 5(4): no reselling. Art. 5(6): single domain. **No ML or model-training clause.** Art. 2(3): subscription terms prevail. | **BLOCKER**: written permission required |
+| Trial | 14 days on paid plans; one per user; must cancel within 14 days to avoid charge (art. 3(3)); auto-renews (art. 3(11)); no refunds for the remaining period (art. 3(11), 3(13)); card required per ToS art. 3(2), though the FAQ conflicts; trial league scope not stated | Owner decision; calendar the cancellation date |
+
+**Data-contract acceptance test:** `scripts/sportmonks_trial_acceptance.py`.
+- Dry run by default. `--execute` needs `--max-calls`.
+- The trial token is read from `.env` (`sportmonks`) or `SPORTMONKS_API_TOKEN`.
+- It refuses to keep raw samples unless storage consent is recorded; otherwise use `--evidence-only-no-storage`.
+- Checks C1–C14: entitlement per lane, seasons, 11 starters, minutes, player xG, team xG, xGOT, goals prevented,
+  substitution and penalty events, sidelined, squads, transfers, player npxG (expected GAP) and written licence.
+- Overall `REJECT` while any check is FAIL, NO_SAMPLE or UNVERIFIED_PATH, or while the licence is not CONFIRMED.
+- Type IDs (119, 5304, 5305, 9686, lineup type 11) come from published docs and must be re-checked against
+  `/v3/core/types` in the trial.
+
+**Owner questions for Sportmonks (in writing, before any trial):**
+1. Does UCL count as one of Starter's 5 leagues?
+2. Does the xG bundle on Starter include goals prevented at goalkeeper level?
+3. Is per-shot penalty xG exposed?
+4. Is 2024/25 history included?
+5. **Do you permit local storage, training a proprietary model, and commercial use of derived probabilities (not
+   redistribution of raw data) on Starter?**

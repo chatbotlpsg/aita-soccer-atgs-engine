@@ -15,6 +15,7 @@ from aita_atgs.statsbomb_open import convert_match
 
 FILES = {n: b"a,b\n1,2\n" for n in ("forecasts.csv", "odds_snapshots.csv", "pricing_board.csv", "decisions.csv")}
 FILES["evidence.jsonl"] = b'{"x": 1}\n'
+FILES["elite_goalscorer_board.csv"] = b"board\nELITE_GOALSCORER_BOARD\n"
 HKW = dict(run_id="R1", stage="early", competition="UCL", slate_local_date="2026-12-09", model_version="m",
            config_hash="c", input_hashes={}, data_cutoff="x", seed=1, n_draws=10, data_source_kind="SYNTHETIC_TEST",
            warnings=[], idempotency_key="k")

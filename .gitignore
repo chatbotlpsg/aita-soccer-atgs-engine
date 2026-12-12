@@ -243,6 +243,8 @@ data/odds/
 data/audit/
 data/historical/
 data/ledger/
+data/elite/
+data/slates/
 handoff/
 logs/
 reports/generated/

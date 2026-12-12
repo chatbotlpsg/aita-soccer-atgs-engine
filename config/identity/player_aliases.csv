@@ -1,0 +1,6 @@
+alias,player_id,valid_from,valid_to,source_url,verified_utc,verified_by,verification_status
+Omar Marmoush,AITA-P-000001,2026-08-27,,https://www.tottenhamhotspur.com/news/1087177/omar-marmoush-arrives-on-loan,2026-12-03T02:00:00Z,owner,OWNER_VERIFIED
+Lamine Yamal,AITA-P-000002,2026-12-04,,owner mandate: AITA ATGS V2.1 Mandatory Elite Goalscorer System (2026-12-04),2026-12-04T00:40:00Z,owner,OWNER_VERIFIED
+Erling Haaland,AITA-P-000003,2026-12-04,,owner mandate: AITA ATGS V2.1 Mandatory Elite Goalscorer System (2026-12-04),2026-12-04T00:40:00Z,owner,OWNER_VERIFIED
+Kylian Mbappé,AITA-P-000004,2026-12-04,,owner mandate: AITA ATGS V2.1 Mandatory Elite Goalscorer System (2026-12-04),2026-12-04T00:40:00Z,owner,OWNER_VERIFIED
+Michael Olise,AITA-P-000005,2026-12-01,,owner request 2026-12-04; name as listed on https://www.bundesliga.com/en/bundesliga/news/vincent-kompany-bayern-munich-harry-kane-injury-return-neuer-musiala-40232 (03.12.2026; started for Bayern 2026-12-01),2026-12-04T05:45:00Z,owner,OWNER_VERIFIED

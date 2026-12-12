@@ -250,8 +250,9 @@ def champion_report(df: pd.DataFrame, cfg: EngineConfig, *, sources: list[str] |
     Per competition: counts, Brier, log loss, calibration slope/intercept, reliability buckets.
     High-probability segments reported separately. Ablation increments are match-clustered paired
     bootstrap differences (positive = full champion better than the ablated version)."""
-    from .governance import consumed_holdout_overlap
+    from .governance import assert_no_market_only, consumed_holdout_overlap
 
+    assert_no_market_only(df, "champion_report")
     vc = cfg.model["validation"]
     reps, seed = vc["bootstrap_reps"], cfg.seed
     folds = sorted(df["fold"].unique())

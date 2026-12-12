@@ -41,6 +41,13 @@ def test_team_model_no_lookahead(synth):
     assert np.allclose(a.params, b.params)
 
 
+def test_team_model_blocks_unseen_competition(synth):
+    hist, _ = synth
+    tm = fit_team_model(hist, hist.matches["kickoff_utc"].max() + pd.Timedelta(days=1))
+    with pytest.raises(DataBlockedError, match="No historical data for competition"):
+        tm.predict("BUNDESLIGA", tm.teams[0], tm.teams[1], True)  # fail closed, never a raw KeyError
+
+
 def test_team_model_blocks_on_tiny_history(synth):
     hist, _ = synth
     with pytest.raises(DataBlockedError):

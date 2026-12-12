@@ -10,6 +10,9 @@ non-shadow refusal gate first.
   python -m aita_atgs.cli handoff --run-id ID --lane EPL --stage early
   python -m aita_atgs.cli verify-handoff --zip FILE
   python -m aita_atgs.cli statsbomb-convert --root DIR --out DIR --competition-map MAP.yaml
+  python -m aita_atgs.cli elite-discover [--listing-dir DIR]     (reads saved free events listings; no API call)
+  python -m aita_atgs.cli elite-history                          (per-player cumulative record)
+  python -m aita_atgs.cli grade --run-id ID --results R.csv [--closes C.json]   (post-match audit + elite board)
 """
 
 from __future__ import annotations
@@ -215,6 +218,50 @@ def cmd_statsbomb(a) -> int:
     return 0
 
 
+def cmd_elite_discover(a) -> int:
+    from .elite import discover_fixtures, load_elite_config, load_listing_dir
+    from .identity_registry import IdentityRegistry
+    load_config()
+    if a.listing_dir:
+        d = Path(a.listing_dir)
+    else:
+        cands = sorted(p.parent for p in (REPO_ROOT / "data" / "odds" / "coverage_test").glob("*/EPL_events.json"))
+        if not cands:
+            raise SystemExit("no saved events listing found")
+        d = cands[-1]
+    reg = IdentityRegistry.load()
+    cfg = load_elite_config(registry=reg)
+    read_utc = datetime.strptime(d.name, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC).isoformat() if d.name[:8].isdigit() else ""
+    rows = discover_fixtures(cfg, reg, load_listing_dir(d), listing_read_utc=read_utc,
+                             listing_source=f"the-odds-api events listing (raw: {d.relative_to(REPO_ROOT)})")
+    out = REPO_ROOT / "data" / "elite" / f"discovery_{datetime.now(UTC):%Y%m%dT%H%M%SZ}.csv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(rows).to_csv(out, index=False)
+    for r in rows:
+        print(f"{r['elite_id']}  {r['player_name']:<16} {r.get('lane') or '-':<7} {r.get('kickoff_chicago') or '':<24} "
+              f"{(r.get('home_team_raw') or '')} v {(r.get('away_team_raw') or '')}  [{r['eligibility']}]")
+    print(f"listing read {read_utc}; written {out.relative_to(REPO_ROOT)}")
+    return 0
+
+
+def cmd_grade(a) -> int:
+    from .audit_engine import load_official_results
+    from .workflow import load_book_rules, run_grade
+    load_config()
+    closes = json.loads(Path(a.closes).read_text(encoding="utf-8")) if a.closes else {}
+    rep = run_grade(RUNS / a.run_id, a.run_id, load_official_results(Path(a.results)), closes, load_book_rules(),
+                    graded_at=datetime.now(UTC))
+    _print({k: v for k, v in rep.items() if k != "reliability"})
+    return 0
+
+
+def cmd_elite_history(a) -> int:
+    from .elite import EliteHistory, load_elite_config
+    load_config()
+    _print(EliteHistory(REPO_ROOT / "data" / "ledger" / "elite_history.jsonl").summary(load_elite_config()))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="aita-atgs", description="AITA ATGS engine (shadow only)")
     s = p.add_subparsers(dest="cmd", required=True)
@@ -272,6 +319,15 @@ def build_parser() -> argparse.ArgumentParser:
     sb.add_argument("--out", required=True)
     sb.add_argument("--competition-map", required=True)
     sb.set_defaults(fn=cmd_statsbomb)
+    ed = s.add_parser("elite-discover")
+    ed.add_argument("--listing-dir")
+    ed.set_defaults(fn=cmd_elite_discover)
+    s.add_parser("elite-history").set_defaults(fn=cmd_elite_history)
+    g = s.add_parser("grade")
+    g.add_argument("--run-id", required=True)
+    g.add_argument("--results", required=True, help="official results CSV (see audit_engine.RESULT_COLUMNS)")
+    g.add_argument("--closes", help="JSON {decision_id: {quality, odds_decimal, snapshot_id}} from verified closes")
+    g.set_defaults(fn=cmd_grade)
     return p
 
 

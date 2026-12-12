@@ -1,0 +1,33 @@
+# AITA ATGS V2.1 — Mandatory Elite Goalscorer System (owner-designated, 2026-12-04)
+#
+# Owner-designated mandatory MODELLING candidates. They are NOT betting recommendations. Elite status never overrides
+# model probability, EV, data-quality, lane or risk gates (enforced in src/aita_atgs/elite.py; no override keys allowed).
+#
+# Persistence rule: this file names PLAYERS ONLY. Club, squad and competition membership come from the dated identity
+# registry (config/identity/memberships.csv, competition data, fixtures), so the watchlist survives seasons, transfers
+# and competition changes. Keys such as team / club / team_id / lane are refused at load time.
+schema_version: 1
+system: ELITE_GOALSCORER_SYSTEM
+board_name: ELITE_GOALSCORER_BOARD
+cohort: ATGS-00                 # established-goalscorer research cohort (tracked separately from ATGS-01..04)
+approved_lanes: [LALIGA, UCL, EPL, BUNDESLIGA, LIGUE1]
+workflow_phases: [EARLY_A, EARLY_B, LATE_A, LATE_B, POST_MATCH]
+# Owner-confirmed 2026-12-04:
+#   EARLY_A    independent forecast and freeze (no odds read)
+#   EARLY_B    initial market comparison and pricing (frozen probabilities never modified)
+#   LATE_A     confirmed-lineup model refresh and NEW independent freeze (early freeze preserved separately)
+#   LATE_B     final market comparison and shadow decisions
+#   POST_MATCH Master Audit Protocol V2.0 grading (official outcome, settlement, close, CLV, Brier/log loss)
+# Any market-informed ATGS-04 strategy is a separately identified research layer; it never replaces p_model.
+designated_by: owner
+designated_utc: "2026-12-04T00:40:00Z"
+players:
+  - elite_id: ATGS-ELITE-001
+    player_id: AITA-P-000002
+    display_name: Lamine Yamal
+  - elite_id: ATGS-ELITE-002
+    player_id: AITA-P-000003
+    display_name: Erling Haaland
+  - elite_id: ATGS-ELITE-003
+    player_id: AITA-P-000004
+    display_name: Kylian Mbappé

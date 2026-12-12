@@ -82,6 +82,8 @@ class TeamModel:
     # ---- prediction -------------------------------------------------------
     def design_row(self, competition: str, team: str, opp: str, home: bool, x: dict | None = None) -> np.ndarray:
         v = np.zeros(len(self.params))
+        if ("MU", competition) not in self._ix:  # fail closed: no history for this competition in the fitted data
+            raise DataBlockedError(f"No historical data for competition {competition} in the fitted team model")
         v[self._ix[("MU", competition)]] = 1.0
         v[self._ix[("H", "")]] = 1.0 if home else 0.0
         if (i := self._slot("A", team)) is not None:

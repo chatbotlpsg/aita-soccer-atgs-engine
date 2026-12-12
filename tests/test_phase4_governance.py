@@ -121,7 +121,7 @@ def test_leakage_audit_future_data_cannot_change_forecasts(synth, cfg):
     assert res["passed"], res["max_abs_diff"]
 
 
-def test_odds_coverage_tool_dry_run_and_caps(monkeypatch, capsys):
+def test_odds_coverage_tool_dry_run_and_caps(monkeypatch, capsys, tmp_path):
     import importlib.util
     from pathlib import Path
     p = Path(__file__).resolve().parents[1] / "scripts" / "odds_api_atgs_coverage_test.py"
@@ -136,10 +136,23 @@ def test_odds_coverage_tool_dry_run_and_caps(monkeypatch, capsys):
     with pytest.raises(SystemExit):
         cov.main(["--date", "2025-10-18T10:00:00Z", "--execute", "--max-credits", "20"])  # estimate > cap
     monkeypatch.delenv("ODDS_API_KEY", raising=False)
+    monkeypatch.delenv("odds_api", raising=False)
     with pytest.raises(SystemExit):
-        cov.main(["--date", "2025-10-18T10:00:00Z", "--execute", "--max-credits", "60"])  # no key
+        cov.main(["--date", "2025-10-18T10:00:00Z", "--execute", "--max-credits", "60",
+                  "--env-file", ""])  # no key
+    envf = tmp_path / ".env"
+    envf.write_text("# c\nOTHER=1\nodds_api = 'abc123'\n", encoding="utf-8")
+    assert cov.read_key(["ODDS_API_KEY", "odds_api"], envf) == ("abc123", ".env (odds_api)")
+    assert cov.read_key(["ODDS_API_KEY"], envf)[0] is None
     with pytest.raises(SystemExit):
         cov.main(["--date", "2025-10-18T10:00:00Z", "--lanes", "SERIEA"])
+    # upcoming mode: 1 credit per lane, no --date, dry run makes no request
+    assert cov.estimate(list(cov.SPORT_KEYS), ["us"], upcoming=True) == 5
+    assert cov.main(["--upcoming"]) == 0
+    with pytest.raises(SystemExit):
+        cov.main(["--upcoming", "--date", "2025-10-18T10:00:00Z"])
+    with pytest.raises(SystemExit):
+        cov.main([])  # historical needs --date
     s = cov.summarize_event_odds({"timestamp": "t", "data": {"id": "e", "bookmakers": [{"key": "bk", "markets": [
         {"key": cov.MARKET, "last_update": "u", "outcomes": [{"name": "Yes", "description": "P1", "price": 300}]}]}]}})
     assert s["n_bookmakers_with_market"] == 1 and s["bookmakers"][0]["has_no_side"] is False

@@ -15,8 +15,10 @@ import pandas as pd
 
 from .audit_engine import OfficialResult, gate_report, grade_row
 from .config import REPO_ROOT, EngineConfig, load_yaml, sha256_file, sha256_obj
-from .errors import FreezeViolationError
+from .elite import EliteHistory, build_board, load_elite_config
+from .errors import DataBlockedError, FreezeViolationError
 from .handoff_builder import build_handoff
+from .identity_registry import IdentityRegistry
 from .ledger import AppendOnlyLedger, atomic_write_bytes, freeze_forecasts, rows_to_csv_bytes, verify_freeze
 from .lineup_intelligence import LineupState
 from .odds_adapter import Crosswalk, consensus, latest_per_book, normalize, read_export
@@ -50,8 +52,24 @@ def run_forecast(bundle: ModelBundle, fixtures: list[Fixture], stage: Stage, as_
         evidence.append({"type": "simulation", **json.loads(json.dumps(info, default=str))})
         evidence.append({"type": "intelligence_applied", "fixture_id": fx.fixture_id, "items": lu.applied,
                          "watch": lu.watch})
+    elite_cfg = load_elite_config()  # mandatory watchlist; fails closed if registry/config invalid
+    present = {r["player_id"] for r in rows}
+    evidence.append({"type": "elite_coverage", "stage": stage.value,
+                     "elite_in_forecasts": sorted(p.elite_id for p in elite_cfg.players if p.player_id in present),
+                     "elite_absent": sorted(p.elite_id for p in elite_cfg.players if p.player_id not in present),
+                     "note": "absent elite players appear on the ELITE_GOALSCORER_BOARD as BLOCKED/unavailable"})
     run_dir.mkdir(parents=True, exist_ok=True)
     freeze = freeze_forecasts(rows, run_dir, run_id)
+    # Phase A elite board: forecast-only (written after the freeze, no market data read)
+    reg = IdentityRegistry.load()
+    board_a = build_board(elite_cfg, reg, phase=f"{stage.value.upper()}_A", run_id=run_id,
+                          fixtures=[{"fixture_id": fx.fixture_id, "lane": fx.lane.value, "kickoff_utc": fx.kickoff_utc,
+                                     "home_team_id": fx.home_team_id, "away_team_id": fx.away_team_id} for fx in fixtures],
+                          forecasts=pd.DataFrame(rows), lane_status={k: v.get("status") for k, v in
+                                                                      cfg.competitions["lanes"].items()},
+                          feature_flags=cfg.model.get("feature_flags", {}))
+    atomic_write_bytes(run_dir / f"elite_board_A_{run_id}.csv", rows_to_csv_bytes(board_a))
+    EliteHistory(run_dir.parent.parent / "ledger" / "elite_history.jsonl").record_board(board_a)
     evidence.append({"type": "model_lineage", "cutoff": bundle.cutoff.isoformat(), "data_hash": bundle.data_hash,
                      "team_model_flags": bundle.team.flags, "bundle_flags": bundle.flags,
                      "source_kind": bundle.hist.source_kind})
@@ -72,6 +90,8 @@ def run_price(freeze_record: Path, odds_export: Path, mapping: dict, crosswalk: 
     if forecasts and decision_time < max(datetime.fromisoformat(f["as_of_utc"]) for f in forecasts):
         raise FreezeViolationError("decision time precedes forecast as-of time")
     records, raw = read_export(odds_export, mapping)
+    if any(str(r.get("research_label", "")) == "MARKET_ONLY_RESEARCH" for r in records):
+        raise DataBlockedError("MARKET_ONLY_RESEARCH collection files cannot be priced against model forecasts")
     snaps, rejects = normalize(records, raw, mapping, crosswalk, run_id=rec["run_id"], lane=lane,
                                decision_time=decision_time,
                                max_age_s=cfg.risk["thresholds"]["decision_quote_max_age_s"])
@@ -106,6 +126,11 @@ def run_price(freeze_record: Path, odds_export: Path, mapping: dict, crosswalk: 
     ledger = AppendOnlyLedger(run_dir.parent.parent / "ledger" / "decisions.jsonl")
     for d in decisions:
         ledger.append(d.model_dump(mode="json"), idempotency_key=d.decision_id)
+    stage_v = str(forecasts[0]["stage"]) if forecasts else "early"
+    board_b = elite_board_for_run(run_dir, rid, cfg, pd.read_csv(rec["path"], dtype=str, keep_default_na=False),
+                                  stage=stage_v)
+    atomic_write_bytes(run_dir / f"elite_board_B_{rid}.csv", rows_to_csv_bytes(board_b))
+    EliteHistory(run_dir.parent.parent / "ledger" / "elite_history.jsonl").record_board(board_b)
     return {"run_id": rid, "n_forecasts": len(forecasts), "n_snapshots": len(snaps), "n_rejects": len(rejects),
             "n_pricing": len(pricing), "n_decisions": len(decisions), "odds_read_at_utc": odds_read_at.isoformat(),
             "frozen_at_utc": rec["frozen_at_utc"], "export_sha256": sha256_file(odds_export),
@@ -123,6 +148,9 @@ def run_handoff(run_dir: Path, run_id: str, cfg: EngineConfig, *, stage: str, co
         "evidence.jsonl": (run_dir / f"evidence_forecast_{run_id}.jsonl").read_bytes(),
     }
     fc = pd.read_csv(rec["path"], dtype=str, keep_default_na=False)
+    board = elite_board_for_run(run_dir, run_id, cfg, fc, stage=stage)
+    files["elite_goalscorer_board.csv"] = rows_to_csv_bytes(board)
+    EliteHistory(run_dir.parent.parent / "ledger" / "elite_history.jsonl").record_board(board)
     kind = fc["source_kind"].iat[0] if len(fc) else "UNKNOWN"
     warnings = list(extra_warnings or [])
     if kind == "SYNTHETIC_TEST":
@@ -142,6 +170,33 @@ def run_handoff(run_dir: Path, run_id: str, cfg: EngineConfig, *, stage: str, co
         n_draws=int(fc["n_draws"].iat[0]) if len(fc) else 0, mode=cfg.risk["mode"], data_source_kind=kind,
         warnings=warnings, idempotency_key=sha256_obj([run_id, stage, competition, rec["sha256"]]),
     )
+
+
+def _read(p: Path) -> pd.DataFrame:
+    if not p.exists() or p.stat().st_size == 0:
+        return pd.DataFrame()
+    return pd.read_csv(p, dtype=str, keep_default_na=False)
+
+
+def elite_board_for_run(run_dir: Path, run_id: str, cfg: EngineConfig, fc: pd.DataFrame, *, stage: str,
+                        phase: str | None = None, grades: list[dict] | None = None) -> list[dict]:
+    """Phase B (default) or POST_MATCH elite board for a run. Never filters, decides or alters frozen probabilities."""
+    reg = IdentityRegistry.load()
+    ecfg = load_elite_config(registry=reg)
+    fixtures = {}
+    for r in fc.to_dict("records"):
+        home = str(r.get("is_home")).lower() == "true"
+        fixtures[r["fixture_id"]] = {"fixture_id": r["fixture_id"], "lane": r["lane"], "kickoff_utc": r["kickoff_utc"],
+                                     "home_team_id": r["team_id"] if home else r["opponent_team_id"],
+                                     "away_team_id": r["opponent_team_id"] if home else r["team_id"]}
+    lanes = {k: v.get("status") for k, v in cfg.competitions["lanes"].items()}
+    common = dict(run_id=run_id, fixtures=list(fixtures.values()), forecasts=fc,
+                  decisions=_read(run_dir / f"decisions_{run_id}.csv"), lane_status=lanes,
+                  feature_flags=cfg.model.get("feature_flags", {}))
+    if phase == "POST_MATCH":
+        return build_board(ecfg, reg, phase="POST_MATCH", grades=pd.DataFrame(grades or []), **common)
+    return build_board(ecfg, reg, phase=f"{str(stage).upper()}_B", pricing=_read(run_dir / f"pricing_board_{run_id}.csv"),
+                       quotes=_read(run_dir / f"odds_snapshots_{run_id}.csv"), **common)
 
 
 def run_grade(run_dir: Path, run_id: str, results: dict[tuple[str, str], OfficialResult],
@@ -167,13 +222,32 @@ def run_grade(run_dir: Path, run_id: str, results: dict[tuple[str, str], Officia
         d2 = {**d, "hypothetical_stake_units": float(d["hypothetical_stake_units"] or 0)}
         ar = grade_row(entry_id=f"{d['decision_id']}:grade", decision=d2, forecast=f, result=res, rule=rule,
                        d_entry=d_entry, close=closes.get(d["decision_id"]), graded_at=graded_at, p_model=p)
-        rec = {**ar.model_dump(mode="json"), "decision": d["decision"], "fixture_id": f["fixture_id"], "p_model": p,
+        rec = {**ar.model_dump(mode="json"), "decision": d["decision"], "fixture_id": f["fixture_id"],
+               "player_id": f["player_id"], "p_model": p,
                "hypothetical_stake_units": d2["hypothetical_stake_units"]}
-        ledger.append(rec, idempotency_key=f"{ar.entry_id}:{ar.settlement.value}")
+        # key covers the graded CONTENT, so a later official result or correction is appended (never lost) even while
+        # book settlement stays PENDING under unverified rules; identical re-grades remain idempotent.
+        content = sha256_obj([ar.settlement.value, ar.player_scored, ar.actual_participated, ar.actual_minutes,
+                              ar.official_source, ar.close_quality.value, ar.clv_pct])[:16]
+        ledger.append(rec, idempotency_key=f"{ar.entry_id}:{ar.settlement.value}:{content}")
         rows.append(rec)
     rep = gate_report(rows)
+    hist = EliteHistory(run_dir.parent.parent / "ledger" / "elite_history.jsonl")
+    hist.record_grades(rows, load_elite_config())
+    fc_df = pd.read_csv(run_dir / f"forecasts_{run_id}.csv", dtype=str, keep_default_na=False)
+    stage_v = str(fc_df["stage"].iat[0]) if len(fc_df) else "late"
+    post = elite_board_for_run(run_dir, run_id, cfg_for_grade(), fc_df, stage=stage_v, phase="POST_MATCH", grades=rows)
+    stamp = graded_at.strftime('%Y%m%dT%H%M%SZ')
+    atomic_write_bytes(run_dir / f"elite_board_POST_MATCH_{run_id}_{stamp}.csv", rows_to_csv_bytes(post))
+    hist.record_board([{**r, "observation_id": f"{r['observation_id']}:{stamp}"} for r in post])
+    rep["elite_post_match_rows"] = len(post)
     atomic_write_bytes(run_dir / f"audit_{run_id}_{graded_at.strftime('%Y%m%dT%H%M%SZ')}.csv", rows_to_csv_bytes(rows))
     return rep
+
+
+def cfg_for_grade() -> EngineConfig:
+    from .config import load_config
+    return load_config()
 
 
 def snapshots_from_csv(path: Path) -> list[OddsSnapshot]:

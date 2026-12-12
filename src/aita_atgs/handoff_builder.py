@@ -15,7 +15,8 @@ from .config import REPO_ROOT, sha256_bytes
 from .errors import FreezeViolationError, NonShadowModeError
 from .ledger import atomic_write_bytes
 
-REQUIRED_FILES = ("forecasts.csv", "odds_snapshots.csv", "pricing_board.csv", "decisions.csv", "evidence.jsonl")
+REQUIRED_FILES = ("forecasts.csv", "odds_snapshots.csv", "pricing_board.csv", "decisions.csv", "evidence.jsonl",
+                  "elite_goalscorer_board.csv")
 SECRET_PATTERNS = [
     re.compile(rb"(?i)(api[_-]?key|apikey|secret|password|passwd|bearer)\s*[:=]\s*['\"]?[A-Za-z0-9_\-]{12,}"),
     re.compile(rb"(?i)authorization:\s*\S+"),
@@ -30,6 +31,9 @@ Machine-readable artifacts are authoritative; this README is narrative only.
 * pricing_board.csv - break-even, EV point/low, benchmark method per quote.
 * decisions.csv - deterministic gate outcome + reason codes for EVERY forecast row.
 * evidence.jsonl - provenance, applied intelligence, simulation diagnostics.
+* elite_goalscorer_board.csv - ELITE_GOALSCORER_BOARD: one row per owner-designated elite player per eligible
+  fixture (or NO_ELIGIBLE_FIXTURE_IN_RUN). Mandatory modelling candidates, NOT recommendations; decisions are the
+  pipeline's own gates copied verbatim (PASS/BLOCKED/unavailable rows included).
 * manifest.json - run lineage, hashes, seed, n_draws, mode, warnings.
 
 Mode: shadow. Live exposure: $0. The trading agent may audit and recommend paper decisions

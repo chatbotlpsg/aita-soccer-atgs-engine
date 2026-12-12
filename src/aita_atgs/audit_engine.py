@@ -104,3 +104,71 @@ def gate_report(rows: list[dict], gates=(30, 50, 100)) -> dict:
         "promotion_authorized": False,
         "note": "Gate status is review evidence only; owner approval required. Shadow mode only.",
     }
+
+
+RESULT_COLUMNS = ("fixture_id", "player_id", "participated", "minutes", "goals_regulation", "goals_extra_time",
+                  "status", "source_url", "recorded_utc", "recorded_by")
+RESULT_STATUSES = ("FINAL", "ABANDONED", "POSTPONED", "PENDING")
+
+
+def load_official_results(path) -> dict[tuple[str, str], OfficialResult]:
+    """Official goal/appearance ingestion (fail closed).
+
+    Every row needs an official ``source_url``, ``recorded_utc`` and ``recorded_by``. Booleans/integers are validated.
+    A duplicated (fixture_id, player_id) with conflicting values refuses the whole file. Corrections are made by
+    publishing a new file version and re-grading; earlier audit entries are preserved in the append-only ledger.
+    """
+    import csv as _csv
+
+    from .errors import DataBlockedError
+
+    def _bool(v, where):
+        s = str(v).strip().lower()
+        if s in ("true", "1", "yes"):
+            return True
+        if s in ("false", "0", "no"):
+            return False
+        if s == "":
+            return None
+        raise DataBlockedError(f"{where}: participated must be true/false, got {v!r}")
+
+    def _int(v, where, field):
+        s = str(v).strip()
+        if s == "":
+            return None
+        if not s.lstrip("-").isdigit() or int(s) < 0:
+            raise DataBlockedError(f"{where}: {field} must be a non-negative integer, got {v!r}")
+        return int(s)
+
+    out: dict[tuple[str, str], OfficialResult] = {}
+    with open(path, encoding="utf-8", newline="") as f:
+        rd = _csv.DictReader(f)
+        miss = [c for c in RESULT_COLUMNS if c not in (rd.fieldnames or [])]
+        if miss:
+            raise DataBlockedError(f"official results file missing columns {miss}")
+        for i, r in enumerate(rd, start=2):
+            where = f"results line {i}"
+            for c in ("fixture_id", "player_id", "status", "source_url", "recorded_utc", "recorded_by"):
+                if not str(r.get(c, "")).strip():
+                    raise DataBlockedError(f"{where}: {c} is required")
+            if not str(r["source_url"]).startswith(("http://", "https://")):
+                raise DataBlockedError(f"{where}: source_url must be an official http(s) URL")
+            st = r["status"].strip().upper()
+            if st not in RESULT_STATUSES:
+                raise DataBlockedError(f"{where}: status must be one of {RESULT_STATUSES}")
+            part = _bool(r["participated"], where)
+            goals = _int(r["goals_regulation"], where, "goals_regulation")
+            if st == "FINAL" and (part is None or goals is None):
+                raise DataBlockedError(f"{where}: FINAL rows need participated and goals_regulation")
+            if part is False and goals:
+                raise DataBlockedError(f"{where}: non-participant cannot have goals")
+            mins = r["minutes"].strip()
+            res = OfficialResult(r["fixture_id"].strip(), r["player_id"].strip(), part,
+                                 float(mins) if mins else None, goals,
+                                 _int(r["goals_extra_time"], where, "goals_extra_time") or 0,
+                                 source=r["source_url"].strip(), status=st)
+            k = (res.fixture_id, res.player_id)
+            if k in out and out[k] != res:
+                raise DataBlockedError(f"{where}: conflicting duplicate result for {k}")
+            out[k] = res
+    return out

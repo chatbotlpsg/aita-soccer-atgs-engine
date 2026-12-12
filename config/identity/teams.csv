@@ -1,0 +1,14 @@
+team_id,canonical_name,source_url,verified_utc,verified_by,verification_status
+AITA-T-TOTTENHAM,Tottenham Hotspur,the-odds-api /v4/sports/soccer_epl/events listing read 2026-12-03T01:49:55Z (raw: data/odds/coverage_test/20261203T014955Z),2026-12-03T01:49:55Z,odds_api_listing,PROVIDER_LISTED
+AITA-T-FULHAM,Fulham,the-odds-api /v4/sports/soccer_epl/events listing read 2026-12-03T01:49:55Z (raw: data/odds/coverage_test/20261203T014955Z),2026-12-03T01:49:55Z,odds_api_listing,PROVIDER_LISTED
+AITA-T-ALAVES,Alavés,the-odds-api /v4/sports/soccer_spain_la_liga/events listing read 2026-12-03T01:49:55Z (raw: data/odds/coverage_test/20261203T014955Z),2026-12-03T01:49:55Z,odds_api_listing,PROVIDER_LISTED
+AITA-T-ESPANYOL,Espanyol,the-odds-api /v4/sports/soccer_spain_la_liga/events listing read 2026-12-03T01:49:55Z (raw: data/odds/coverage_test/20261203T014955Z),2026-12-03T01:49:55Z,odds_api_listing,PROVIDER_LISTED
+AITA-T-BAYERN,Bayern Munich,the-odds-api /v4/sports/soccer_germany_bundesliga/events listing read 2026-12-03T01:49:55Z (raw: data/odds/coverage_test/20261203T014955Z),2026-12-03T01:49:55Z,odds_api_listing,PROVIDER_LISTED
+AITA-T-PADERBORN,SC Paderborn,the-odds-api /v4/sports/soccer_germany_bundesliga/events listing read 2026-12-03T01:49:55Z (raw: data/odds/coverage_test/20261203T014955Z),2026-12-03T01:49:55Z,odds_api_listing,PROVIDER_LISTED
+AITA-T-TOULOUSE,Toulouse,the-odds-api /v4/sports/soccer_france_ligue_one/events listing read 2026-12-03T01:49:55Z (raw: data/odds/coverage_test/20261203T014955Z),2026-12-03T01:49:55Z,odds_api_listing,PROVIDER_LISTED
+AITA-T-PSG,Paris Saint Germain,the-odds-api /v4/sports/soccer_france_ligue_one/events listing read 2026-12-03T01:49:55Z (raw: data/odds/coverage_test/20261203T014955Z),2026-12-03T01:49:55Z,odds_api_listing,PROVIDER_LISTED
+AITA-T-VIKING,Viking FK,https://www.uefa.com/uefachampionsleague/match/2049651/,2026-12-03T02:00:00Z,owner,OWNER_VERIFIED
+AITA-T-FEYENOORD,Feyenoord,https://www.uefa.com/uefachampionsleague/match/2049651/,2026-12-03T02:00:00Z,owner,OWNER_VERIFIED
+AITA-T-MANCITY,Manchester City,https://www.tottenhamhotspur.com/news/1087177/omar-marmoush-arrives-on-loan,2026-12-03T02:00:00Z,owner,OWNER_VERIFIED
+AITA-T-BARCELONA,FC Barcelona,https://www.fcbarcelona.com/en/football/first-team/players,2026-12-04T00:40:00Z,assistant_official_site_check,OFFICIAL_VERIFIED
+AITA-T-REALMADRID,Real Madrid CF,https://www.realmadrid.com/en-US/football/first-team/players,2026-12-04T00:40:00Z,assistant_official_site_check,OFFICIAL_VERIFIED

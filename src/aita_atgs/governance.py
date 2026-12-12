@@ -70,3 +70,15 @@ def consumed_holdout_overlap(df: pd.DataFrame, holdouts: dict, sources: list[str
         if bool(sel.any()):
             hits.append(h["id"])
     return hits
+
+
+MARKET_ONLY_LABEL = "MARKET_ONLY_RESEARCH"
+
+
+def assert_no_market_only(df: pd.DataFrame, context: str) -> None:
+    """Market-only observations (no frozen independent model probability) must never enter model
+    EV, ROI, calibration or official validation samples."""
+    if df is None or len(df) == 0:
+        return
+    if "research_label" in df.columns and (df["research_label"] == MARKET_ONLY_LABEL).any():
+        raise ValueError(f"{context}: MARKET_ONLY_RESEARCH rows are excluded from model EV/ROI/calibration/validation")
